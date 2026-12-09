@@ -17,7 +17,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 3. Entry point and docs
 
-- [ ] 3.1 Rewrite `cmd/whoami-server/main.go`: parse `-addr` (default `:8080`), wire `signal.NotifyContext` (SIGINT, SIGTERM) into `server.Run`, exit non-zero with the error on failure. Verify by running `go run ./cmd/whoami-server -addr 127.0.0.1:0` manually: it starts, `/healthz` answers, Ctrl-C exits cleanly with status 0; `go vet ./...` and `go test ./...` pass.
+- [x] 3.1 Rewrite `cmd/whoami-server/main.go`: parse `-addr` (default `:8080`), wire `signal.NotifyContext` (SIGINT, SIGTERM) into `server.Run`, exit non-zero with the error on failure. Verify by running `go run ./cmd/whoami-server -addr 127.0.0.1:0` manually: it starts, `/healthz` answers, Ctrl-C exits cleanly with status 0; `go vet ./...` and `go test ./...` pass.
 - [ ] 3.2 Update `CHANGELOG.md` (Unreleased → Added: WebSocket foundation, protocol v1) and `README.md` (replace "no playable server yet" status with: the server runs, speaks protocol v1 on `/ws`, has no game logic yet; document `-addr`). Verify the claims match `AGENTS.md` §0 and the implemented behavior; hooks pass on commit.
 
 ## Workflow follow-up
