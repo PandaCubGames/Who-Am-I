@@ -15,6 +15,8 @@ context: |
 
 # Per-artifact rules (optional)
 rules:
+  proposal:
+    - Every new spec is tracked as a GitHub issue (AGENTS.md, AI agent setup). Name the issue in the proposal once it exists; until the owner approves the change, note that the issue will be opened on approval.
   specs:
     - Every requirement has at least one scenario that can be checked by an automated test.
   design:
