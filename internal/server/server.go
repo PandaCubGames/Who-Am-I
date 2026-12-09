@@ -7,6 +7,8 @@ package server
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/PandaCubGames/Who-Am-I/internal/protocol"
@@ -70,13 +72,31 @@ func (s *Server) serveConn(ctx context.Context, conn *websocket.Conn) {
 		return
 	}
 
-	// Keep the connection open until the client closes it or a read
-	// fails. Replies to client messages arrive in a later task.
 	for {
-		if _, _, err := conn.Read(ctx); err != nil {
+		_, raw, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
+		if err := send(ctx, conn, handleMessage(raw)); err != nil {
 			return
 		}
 	}
+}
+
+// handleMessage turns one raw client message into the server's reply. An
+// invalid message gets an error reply and the connection stays open.
+func handleMessage(raw []byte) protocol.Message {
+	m, err := protocol.Decode(raw)
+	if err != nil {
+		var de *protocol.DecodeError
+		if errors.As(err, &de) {
+			return protocol.NewError(de.Code, de.Reason)
+		}
+		return protocol.NewError(protocol.CodeBadMessage, "invalid message")
+	}
+	// No client message types exist yet; rooms and game messages arrive
+	// in later changes and dispatch from here.
+	return protocol.NewError(protocol.CodeUnknownType, fmt.Sprintf("unknown message type %q", m.Type))
 }
 
 // send encodes one message and writes it as a text frame.
