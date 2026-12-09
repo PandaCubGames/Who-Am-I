@@ -20,3 +20,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Go module scaffold (`go.mod`) and the `cmd/whoami-server` entry point stub.
 - Agent rule: every new spec (OpenSpec change) is tracked as a GitHub issue, opened on the owner's approval and closed by the implementing PR.
 - Agent rule: work picked up from an existing GitHub issue starts with an OpenSpec proposal that names the issue; implementation waits for the owner's approval.
+- The WebSocket foundation (OpenSpec change `add-websocket-foundation`, issue #1): the `whoami-server` binary serves `/ws` and `/healthz` on a configurable `-addr` (default `:8080`), with graceful shutdown on SIGINT/SIGTERM.
+- Message protocol v1: every message is a `{v, type, data}` JSON envelope; the server greets each connection with `hello` (protocol and server version) and answers invalid messages with `error` codes (`bad_message`, `unsupported_protocol`, `unknown_type`) without dropping the connection.
+- Connection lifecycle: any origin may connect, ping/pong keepalive drops dead clients, a 64 KiB message limit bounds memory, and shutdown closes clients with close status 1001.
+- Dependency: `github.com/coder/websocket` (ISC); the Go minimum moved to 1.26 with it.

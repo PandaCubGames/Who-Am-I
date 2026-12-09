@@ -4,13 +4,18 @@
 
 `Who-Am-I` is a game server, written in Go, for playing "Who Am I?" over the network: each player is assigned a secret identity that everyone can see except themselves, and takes turns asking yes/no questions to work out who they are. Clients connect over WebSocket, so browsers, mobile apps and desktop clients can all play together.
 
-> **Status: early development.** The project is just getting started. There's no playable server yet, and the features below are the plan, not what exists today.
+> **Status: early development.** The server runs and speaks protocol v1 on `/ws`, but there is no game logic yet: rooms, identities and turns are still to come.
+
+## What works today
+
+- `whoami-server` listens on `-addr` (default `:8080`), serves WebSocket connections at `/ws` and a health check at `GET /healthz`, and shuts down gracefully on Ctrl-C.
+- Every message is a versioned JSON envelope: `{"v": 1, "type": "...", "data": {...}}`. On connect the server sends `hello` with the protocol and server versions; invalid messages get an `error` reply without dropping the connection.
+- Any WebSocket client can connect, from any origin — a browser, a terminal app, or anything else.
 
 ## Planned features
 
 - **Rooms:** create a room, share its code, and friends join from any client.
 - **Server-authoritative play:** the server assigns identities, keeps the turn order and validates every move. Your own identity is never sent to your client until the game reveals it.
-- **WebSocket + JSON protocol:** one versioned message protocol for every kind of client.
 - **One file, nothing to install:** each release is a single self-contained static executable.
   - Linux (x86_64, aarch64)
   - macOS (Intel, Apple Silicon)
