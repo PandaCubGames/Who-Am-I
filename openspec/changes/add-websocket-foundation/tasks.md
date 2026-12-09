@@ -5,7 +5,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 ## 1. Protocol package
 
 - [x] 1.1 Create `internal/protocol` with the envelope type (`v`, `type`, `data` JSON fields), the `ProtocolVersion = 1` constant, `Encode`/`Decode` functions, and the error codes `bad_message`, `unsupported_protocol`, `unknown_type` as typed constants. Decode rejects non-JSON input, a missing/empty `type`, and `v != 1`, each with its matching code. Verify with new table-driven tests in `internal/protocol/protocol_test.go` covering round-trip encode/decode and each rejection case; `go test ./internal/protocol` passes.
-- [ ] 1.2 Add the `hello` and `error` message types to `internal/protocol`: constructors `NewHello(serverVersion string)` (data: `protocol`, `server`) and `NewError(code, message string)` (data: `code`, `message`). Verify with new tests asserting the exact JSON field names and values; `go test ./internal/protocol` passes.
+- [x] 1.2 Add the `hello` and `error` message types to `internal/protocol`: constructors `NewHello(serverVersion string)` (data: `protocol`, `server`) and `NewError(code, message string)` (data: `code`, `message`). Verify with new tests asserting the exact JSON field names and values; `go test ./internal/protocol` passes.
 
 ## 2. Server package
 
