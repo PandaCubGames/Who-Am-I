@@ -25,6 +25,10 @@ The same rules, skills and roles are available to every supported agent:
   - The issue title is the change's summary in Conventional Commits style (e.g. `feat(room): add the room lobby`); the body is the proposal's "why" and "what changes" summary plus the path of the change folder (e.g. `openspec/changes/add-room-lobby/`).
   - The implementing PR's body says `Closes #<n>`, so the owner's merge closes the issue.
   - A change without its issue doesn't get a PR. If the issue can't be created, stop and tell the owner.
+- **Work on an issue starts with a proposal.** When an agent picks up an existing GitHub issue (a feature request or bug the owner filed), its first step is to create an OpenSpec proposal for that issue (`/opsx:propose` in Claude Code, `$openspec-propose` in Codex) — never code straight from the issue.
+  - The proposal names the issue it answers (e.g. `#12`), and the issue already exists, so no new one is opened.
+  - Implementation waits for the owner's approval of the proposal; §3 and §5 still apply.
+  - The implementing PR closes the issue with `Closes #<n>`, as above.
 - **Subagent roles:** there are two roles, defined once per tool:
   - `spec-writer` plans and writes OpenSpec changes. It uses Opus in Claude Code and GPT-6 Astra with high reasoning effort in Codex, and never writes source code.
   - `spec-implementer` implements an approved change's tasks. It uses Sonnet in Claude Code and GPT-6.1 Terra with medium reasoning effort in Codex, and never redesigns specs.
