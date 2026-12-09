@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/PandaCubGames/Who-Am-I/internal/protocol"
 	"github.com/coder/websocket"
@@ -28,11 +29,20 @@ var Version = "dev"
 type Server struct {
 	addr string
 	mux  *http.ServeMux
+
+	// Keepalive tuning; unexported so tests can shorten the intervals.
+	pingInterval time.Duration
+	pongTimeout  time.Duration
 }
 
 // New returns a server that will listen on addr.
 func New(addr string) *Server {
-	s := &Server{addr: addr, mux: http.NewServeMux()}
+	s := &Server{
+		addr:         addr,
+		mux:          http.NewServeMux(),
+		pingInterval: 20 * time.Second,
+		pongTimeout:  10 * time.Second,
+	}
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.HandleFunc("/ws", s.handleWS)
 	return s
@@ -67,10 +77,15 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 func (s *Server) serveConn(ctx context.Context, conn *websocket.Conn) {
 	defer conn.CloseNow() //nolint:errcheck // closing an already-closed conn is fine
 
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	conn.SetReadLimit(maxMessageBytes)
 	if err := send(ctx, conn, protocol.NewHello(Version)); err != nil {
 		return
 	}
+
+	go s.keepalive(ctx, cancel, conn)
 
 	for {
 		_, raw, err := conn.Read(ctx)
@@ -79,6 +94,29 @@ func (s *Server) serveConn(ctx context.Context, conn *websocket.Conn) {
 		}
 		if err := send(ctx, conn, handleMessage(raw)); err != nil {
 			return
+		}
+	}
+}
+
+// keepalive pings the connection at pingInterval and closes it when a pong
+// does not arrive within pongTimeout, so dead clients do not accumulate.
+// It stops when ctx ends, which also happens when the read loop returns.
+func (s *Server) keepalive(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn) {
+	ticker := time.NewTicker(s.pingInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			pingCtx, pingCancel := context.WithTimeout(ctx, s.pongTimeout)
+			err := conn.Ping(pingCtx)
+			pingCancel()
+			if err != nil {
+				conn.CloseNow() //nolint:errcheck // the connection is already dead
+				cancel()
+				return
+			}
 		}
 	}
 }
