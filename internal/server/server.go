@@ -9,7 +9,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/PandaCubGames/Who-Am-I/internal/protocol"
@@ -20,6 +22,10 @@ import (
 // tiny; the limit only bounds memory per connection. The library closes a
 // connection that exceeds it with close status 1008 (policy violation).
 const maxMessageBytes = 64 << 10
+
+// shutdownTimeout bounds how long Run waits for the HTTP server to drain
+// after the context is canceled.
+const shutdownTimeout = 5 * time.Second
 
 // Version is the server's version string, announced in the hello message.
 // Releases override it at build time with -ldflags "-X ...server.Version=".
@@ -33,6 +39,10 @@ type Server struct {
 	// Keepalive tuning; unexported so tests can shorten the intervals.
 	pingInterval time.Duration
 	pongTimeout  time.Duration
+
+	mu    sync.Mutex
+	ln    net.Listener
+	conns map[*websocket.Conn]struct{}
 }
 
 // New returns a server that will listen on addr.
@@ -42,6 +52,7 @@ func New(addr string) *Server {
 		mux:          http.NewServeMux(),
 		pingInterval: 20 * time.Second,
 		pongTimeout:  10 * time.Second,
+		conns:        make(map[*websocket.Conn]struct{}),
 	}
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.HandleFunc("/ws", s.handleWS)
@@ -51,6 +62,82 @@ func New(addr string) *Server {
 // Handler returns the server's HTTP handler, so tests can serve it from
 // net/http/httptest instead of binding a port.
 func (s *Server) Handler() http.Handler { return s.mux }
+
+// Addr returns the address the server is listening on, or nil before Run
+// has bound it. It lets a caller that asked for port 0 find the real port.
+func (s *Server) Addr() net.Addr {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ln == nil {
+		return nil
+	}
+	return s.ln.Addr()
+}
+
+// Run listens on the server's address and serves until ctx is canceled,
+// then shuts down gracefully: it stops accepting, closes every live
+// WebSocket with close status 1001 (going away), drains the HTTP server
+// and returns nil. A bind or serve failure returns the error instead.
+func (s *Server) Run(ctx context.Context) error {
+	ln, err := net.Listen("tcp", s.addr)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", s.addr, err)
+	}
+	s.mu.Lock()
+	s.ln = ln
+	s.mu.Unlock()
+
+	httpSrv := &http.Server{Handler: s.mux}
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- httpSrv.Serve(ln) }()
+
+	select {
+	case err := <-serveErr:
+		return fmt.Errorf("serve on %s: %w", s.addr, err)
+	case <-ctx.Done():
+	}
+
+	shutCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	s.closeConns()
+	if err := httpSrv.Shutdown(shutCtx); err != nil {
+		httpSrv.Close() //nolint:errcheck // the drain already failed
+	}
+	return nil
+}
+
+// track registers a live connection and returns its deregistration.
+func (s *Server) track(conn *websocket.Conn) func() {
+	s.mu.Lock()
+	s.conns[conn] = struct{}{}
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		delete(s.conns, conn)
+		s.mu.Unlock()
+	}
+}
+
+// closeConns tells every live client the server is going away. WebSocket
+// connections are hijacked from the HTTP server, so Shutdown would not
+// touch them.
+func (s *Server) closeConns() {
+	s.mu.Lock()
+	conns := make([]*websocket.Conn, 0, len(s.conns))
+	for conn := range s.conns {
+		conns = append(conns, conn)
+	}
+	s.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, conn := range conns {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			conn.Close(websocket.StatusGoingAway, "server shutting down") //nolint:errcheck // best effort at shutdown
+		}()
+	}
+	wg.Wait()
+}
 
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusOK)
@@ -79,6 +166,7 @@ func (s *Server) serveConn(ctx context.Context, conn *websocket.Conn) {
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	defer s.track(conn)()
 
 	conn.SetReadLimit(maxMessageBytes)
 	if err := send(ctx, conn, protocol.NewHello(Version)); err != nil {
