@@ -1,6 +1,6 @@
 # Proposal
 
-> Tracking issue: to be opened on the owner's approval of this change (AGENTS.md, "Every new spec is tracked as a GitHub issue").
+> Tracking issue: #1 — opened on the owner's approval of this change (AGENTS.md, "Every new spec is tracked as a GitHub issue").
 
 ## Why
 
