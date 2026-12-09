@@ -1,0 +1,32 @@
+# Editors / OS
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Logs / temp
+*.log
+tmp/
+
+# Go
+/whoami-server
+/whoami-server.exe
+/bin/
+/dist/
+*.test
+*.out
+/vendor/
+
+# Secrets and local environment — never commit
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+secrets.*

@@ -1,0 +1,12 @@
+[tool.commitizen]
+name = "cz_conventional_commits"
+# The source of truth is the VERSION file; this value mirrors it.
+# Only the owner changes the version, by hand (AGENTS.md §4). Never run `cz bump`.
+version_provider = "commitizen"
+version = "0.1.0"
+version_scheme = "semver2"
+tag_format = "v$version"
+version_files = ["VERSION"]
+update_changelog_on_bump = true
+changelog_incremental = true
+major_version_zero = true

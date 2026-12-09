@@ -1,0 +1,40 @@
+# Install the hooks once per clone:
+#   pre-commit install --hook-type commit-msg --hook-type pre-commit
+repos:
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: v4.19.3
+    hooks:
+      - id: commitizen # validates commit messages (Conventional Commits)
+        stages: [commit-msg]
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: no-commit-to-branch # blocks commits directly on main
+        args: [--branch, main]
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-toml
+      - id: check-yaml
+      - id: detect-private-key # blocks PEM/SSH private keys
+      - id: check-added-large-files
+
+  - repo: local
+    hooks:
+      - id: go-fmt
+        name: gofmt
+        entry: bash -c 'files="$(gofmt -l .)"; if [ -n "$files" ]; then echo "gofmt needed on:"; echo "$files"; exit 1; fi'
+        language: system
+        types: [go]
+        pass_filenames: false
+      - id: go-vet
+        name: go vet
+        entry: go vet ./...
+        language: system
+        types: [go]
+        pass_filenames: false
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks # blocks commits that contain secrets (keys, tokens, passwords)
