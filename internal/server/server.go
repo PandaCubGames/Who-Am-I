@@ -6,10 +6,17 @@
 package server
 
 import (
+	"context"
 	"net/http"
 
+	"github.com/PandaCubGames/Who-Am-I/internal/protocol"
 	"github.com/coder/websocket"
 )
+
+// maxMessageBytes bounds the size of one client message. Game messages are
+// tiny; the limit only bounds memory per connection. The library closes a
+// connection that exceeds it with close status 1008 (policy violation).
+const maxMessageBytes = 64 << 10
 
 // Version is the server's version string, announced in the hello message.
 // Releases override it at build time with -ldflags "-X ...server.Version=".
@@ -39,10 +46,44 @@ func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, nil)
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+		// Clients are not web pages served by this server: browser,
+		// terminal and native clients all connect from anywhere, and no
+		// cookies or credentials exist to protect. Revisit if
+		// authentication is ever added (see the websocket-connection spec).
+		OriginPatterns: []string{"*"},
+	})
 	if err != nil {
 		// Accept has already written an HTTP error response.
 		return
 	}
-	_ = conn.Close(websocket.StatusNormalClosure, "")
+	s.serveConn(r.Context(), conn)
+}
+
+// serveConn owns one WebSocket connection from after the upgrade until it
+// closes.
+func (s *Server) serveConn(ctx context.Context, conn *websocket.Conn) {
+	defer conn.CloseNow() //nolint:errcheck // closing an already-closed conn is fine
+
+	conn.SetReadLimit(maxMessageBytes)
+	if err := send(ctx, conn, protocol.NewHello(Version)); err != nil {
+		return
+	}
+
+	// Keep the connection open until the client closes it or a read
+	// fails. Replies to client messages arrive in a later task.
+	for {
+		if _, _, err := conn.Read(ctx); err != nil {
+			return
+		}
+	}
+}
+
+// send encodes one message and writes it as a text frame.
+func send(ctx context.Context, conn *websocket.Conn, m protocol.Message) error {
+	raw, err := protocol.Encode(m)
+	if err != nil {
+		return err
+	}
+	return conn.Write(ctx, websocket.MessageText, raw)
 }
