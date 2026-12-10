@@ -19,8 +19,9 @@ import (
 )
 
 // maxMessageBytes bounds the size of one client message. Game messages are
-// tiny; the limit only bounds memory per connection. The library closes a
-// connection that exceeds it with close status 1008 (policy violation).
+// tiny; the limit only bounds memory per connection. SetReadLimit closes a
+// connection that exceeds it with close status 1009 (message too big),
+// which the message-protocol spec documents as the one wire behavior.
 const maxMessageBytes = 64 << 10
 
 // shutdownTimeout bounds how long Run waits for the HTTP server to drain

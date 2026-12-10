@@ -102,13 +102,13 @@ func TestOversizedMessageClosesTheConnection(t *testing.T) {
 	if err := conn.Write(ctx, websocket.MessageText, []byte(big)); err != nil {
 		t.Fatalf("write oversized message: %v", err)
 	}
-	// The server must close the connection; the next read fails with a
-	// policy-violation close status.
+	// The server must close the connection with exactly 1009 (message
+	// too big), the one wire behavior the spec documents.
 	_, _, err := conn.Read(ctx)
 	if err == nil {
 		t.Fatal("connection survived an oversized message")
 	}
-	if status := websocket.CloseStatus(err); status != websocket.StatusMessageTooBig && status != websocket.StatusPolicyViolation {
-		t.Fatalf("close status = %v, want policy violation or message too big", status)
+	if status := websocket.CloseStatus(err); status != websocket.StatusMessageTooBig {
+		t.Fatalf("close status = %v (%v), want %v", status, err, websocket.StatusMessageTooBig)
 	}
 }
