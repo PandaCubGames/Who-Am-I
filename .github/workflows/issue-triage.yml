@@ -15,6 +15,13 @@
 # Secret: ANTHROPIC_API_KEY (Actions secret, set by the owner by hand).
 # Only the issue NUMBER enters the prompt — the issue text is read by the
 # bot itself and treated as data, because anyone can write it.
+#
+# The action normally refuses actors without write access, which here is
+# everyone but the owner — the opposite of what issue intake needs. Per
+# the action's security docs, `allowed_non_write_users: "*"` with the
+# job's own short-lived GITHUB_TOKEN (never a PAT) is the supported setup
+# for exactly this case: the token is scoped to the permissions below and
+# the tool allowlist keeps Claude to reading, commenting and labeling.
 name: Issue triage
 
 on:
@@ -32,7 +39,6 @@ on:
 permissions:
   contents: read
   issues: write
-  id-token: write # the action authenticates to GitHub via OIDC
 
 # One run per issue: a reporter posting three answers costs one run.
 concurrency:
@@ -60,6 +66,8 @@ jobs:
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          allowed_non_write_users: "*"
           prompt: |
             REPO: ${{ github.repository }}
             ISSUE NUMBER: ${{ github.event.issue.number || inputs.issue }}
