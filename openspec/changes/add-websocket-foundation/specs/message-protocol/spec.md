@@ -36,8 +36,8 @@ When a client sends a message that is not valid JSON, does not match the envelop
 - **THEN** the server replies with an `error` message with code `unknown_type`
 
 ### Requirement: Oversized messages are rejected
-The server SHALL enforce a maximum message size; a client message over the limit closes that client's connection with a policy-violation close code, without affecting other connections.
+The server SHALL enforce a maximum message size; a client message over the limit closes that client's connection with close code 1009 (message too big), without affecting other connections.
 
 #### Scenario: Message over the limit
 - **WHEN** a client sends a message larger than the server's limit
-- **THEN** that connection is closed with a policy-violation close code and other connections are unaffected
+- **THEN** that connection is closed with close code 1009 (message too big) and other connections are unaffected
