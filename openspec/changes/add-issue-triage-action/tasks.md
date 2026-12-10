@@ -13,7 +13,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 3. Documentation
 
-- [ ] 3.1 Document the triage flow where the issue rules live: in `AGENTS.md` (AI agent setup — the issue bullets) add that new issues are triaged by the Claude action, `needs-info`/`spec-ready` meanings, and that `spec-ready` is the signal an issue can start `/opsx:propose`; mirror the summary in `CONTRIBUTING.md` and add the `ANTHROPIC_API_KEY` secret name (name only) to the setup notes; update `CHANGELOG.md`. Verify the three files stay consistent with each other and with the workflow's actual behavior; hooks pass.
+- [x] 3.1 Document the triage flow where the issue rules live: in `AGENTS.md` (AI agent setup — the issue bullets) add that new issues are triaged by the Claude action, `needs-info`/`spec-ready` meanings, and that `spec-ready` is the signal an issue can start `/opsx:propose`; mirror the summary in `CONTRIBUTING.md` and add the `ANTHROPIC_API_KEY` secret name (name only) to the setup notes; update `CHANGELOG.md`. Verify the three files stay consistent with each other and with the workflow's actual behavior; hooks pass.
 
 ## Workflow follow-up
 
