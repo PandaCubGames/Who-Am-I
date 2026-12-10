@@ -4,7 +4,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 1. Repository state
 
-- [ ] 1.1 Create the `needs-info` (e.g. color `d4c5f9`, description "Waiting on the reporter for details a spec needs") and `spec-ready` (e.g. color `0e8a16`, description "Carries everything an OpenSpec proposal needs") labels with `gh api repos/PandaCubGames/Who-Am-I/labels`. Verify both appear in `gh api repos/PandaCubGames/Who-Am-I/labels --jq '.[].name'`. Commit as the ticked checkbox alone (no files change).
+- [x] 1.1 Create the `needs-info` (e.g. color `d4c5f9`, description "Waiting on the reporter for details a spec needs") and `spec-ready` (e.g. color `0e8a16`, description "Carries everything an OpenSpec proposal needs") labels with `gh api repos/PandaCubGames/Who-Am-I/labels`. Verify both appear in `gh api repos/PandaCubGames/Who-Am-I/labels --jq '.[].name'`. Commit as the ticked checkbox alone (no files change).
 
 ## 2. Workflow
 
