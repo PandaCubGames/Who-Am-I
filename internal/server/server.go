@@ -40,9 +40,10 @@ type Server struct {
 	pingInterval time.Duration
 	pongTimeout  time.Duration
 
-	mu    sync.Mutex
-	ln    net.Listener
-	conns map[*websocket.Conn]struct{}
+	mu           sync.Mutex
+	ln           net.Listener
+	conns        map[*websocket.Conn]struct{}
+	shuttingDown bool
 }
 
 // New returns a server that will listen on addr.
@@ -106,23 +107,30 @@ func (s *Server) Run(ctx context.Context) error {
 	return nil
 }
 
-// track registers a live connection and returns its deregistration.
-func (s *Server) track(conn *websocket.Conn) func() {
+// track registers a live connection and returns its deregistration. Once
+// shutdown has started it refuses, atomically with closeConns' snapshot,
+// and the caller must close the connection itself.
+func (s *Server) track(conn *websocket.Conn) (func(), bool) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.shuttingDown {
+		return nil, false
+	}
 	s.conns[conn] = struct{}{}
-	s.mu.Unlock()
 	return func() {
 		s.mu.Lock()
 		delete(s.conns, conn)
 		s.mu.Unlock()
-	}
+	}, true
 }
 
-// closeConns tells every live client the server is going away. WebSocket
-// connections are hijacked from the HTTP server, so Shutdown would not
-// touch them.
+// closeConns marks the server as shutting down and tells every live
+// client it is going away. WebSocket connections are hijacked from the
+// HTTP server, so Shutdown would not touch them; the shuttingDown flag,
+// set atomically with the snapshot, keeps later upgrades out.
 func (s *Server) closeConns() {
 	s.mu.Lock()
+	s.shuttingDown = true
 	conns := make([]*websocket.Conn, 0, len(s.conns))
 	for conn := range s.conns {
 		conns = append(conns, conn)
@@ -145,6 +153,13 @@ func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	down := s.shuttingDown
+	s.mu.Unlock()
+	if down {
+		http.Error(w, "server is shutting down", http.StatusServiceUnavailable)
+		return
+	}
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 		// Clients are not web pages served by this server: browser,
 		// terminal and native clients all connect from anywhere, and no
@@ -166,7 +181,17 @@ func (s *Server) serveConn(ctx context.Context, conn *websocket.Conn) {
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	defer s.track(conn)()
+
+	// Registration is atomic with the shutdown flag: an upgrade that
+	// slipped past the handler's check while shutdown was starting is
+	// turned away here, so no connection misses the going-away close
+	// (http.Server.Shutdown never touches hijacked connections).
+	untrack, ok := s.track(conn)
+	if !ok {
+		conn.Close(websocket.StatusGoingAway, "server shutting down") //nolint:errcheck // best effort at shutdown
+		return
+	}
+	defer untrack()
 
 	conn.SetReadLimit(maxMessageBytes)
 	if err := send(ctx, conn, protocol.NewHello(Version)); err != nil {

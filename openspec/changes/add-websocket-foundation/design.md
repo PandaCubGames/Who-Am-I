@@ -36,7 +36,7 @@ See `proposal.md` — Why. The repository currently has only the `cmd/whoami-ser
 
 6. **Message size limit: 64 KiB read limit per message.** Who-Am-I payloads are tiny; the limit exists to bound memory per connection. `coder/websocket` closes the connection with status 1008 (policy violation) when exceeded, which matches the spec.
 
-7. **Graceful shutdown via `signal.NotifyContext` + `http.Server.Shutdown`** with a 5s timeout; the connection registry closes each live WebSocket with close status 1001 (going away). `main` passes a context down so tests can drive shutdown without sending real signals.
+7. **Graceful shutdown via `signal.NotifyContext` + `http.Server.Shutdown`** with a 5s timeout; the connection registry closes each live WebSocket with close status 1001 (going away). `main` passes a context down so tests can drive shutdown without sending real signals. The registry and a shutting-down flag share one lock, set atomically with the close pass: once shutdown starts, new upgrades are refused with HTTP 503 and a connection that slipped past the handler's check is turned away at registration with 1001, because `http.Server.Shutdown` never touches hijacked connections and would otherwise let it escape the close.
 
 8. **Accept any origin** (`InsecureSkipVerify` equivalent: `OriginPatterns: ["*"]`). The spec requires it: clients are not web pages served by this server, and there are no credentials or cookies to protect, so CSWSH does not apply yet. Recorded here so the decision is revisited deliberately if authentication arrives.
 
