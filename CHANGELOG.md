@@ -25,3 +25,4 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Connection lifecycle: any origin may connect, ping/pong keepalive drops dead clients, a 64 KiB message limit bounds memory, and shutdown closes clients with close status 1001.
 - Dependency: `github.com/coder/websocket` (ISC); the Go minimum moved to 1.26 with it.
 - CI: an issue-triage GitHub Action (OpenSpec change `add-issue-triage-action`, issue #3) — Claude reads every issue the owner opens and the owner's answers on it (owner only: anyone else's issue or comment is skipped), asks for what an OpenSpec proposal still needs, and toggles the `needs-info` / `spec-ready` labels. It requires the `ANTHROPIC_API_KEY` Actions secret (name only in the repository).
+- CI: the issue-triage bot also gives every issue a type label (`bug`, `enhancement`, `documentation` or `question`) when it has none, so every issue carries a label.

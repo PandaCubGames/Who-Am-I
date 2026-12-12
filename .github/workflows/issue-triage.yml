@@ -3,9 +3,11 @@
 #
 # Triage every issue with Claude until it carries everything an OpenSpec
 # proposal needs (see AGENTS.md — AI agent setup). The bot reads the issue
-# and its comments, asks for whatever the spec checklist still misses, and
-# toggles the `needs-info` / `spec-ready` labels. It only comments and
-# labels: it never writes code, creates branches or PRs, or closes issues.
+# and its comments, asks for whatever the spec checklist still misses,
+# toggles the `needs-info` / `spec-ready` labels, and makes sure the issue
+# has a type label (`bug`, `enhancement`, `documentation` or `question`),
+# so every issue carries a label. It only comments and labels: it never
+# writes code, creates branches or PRs, or closes issues.
 #
 # Owner only: Claude runs only on issues the owner (PandaCubGames) opened,
 # and only when the owner is the one who triggered the run. Anyone else's
@@ -136,9 +138,19 @@ jobs:
                 gh issue edit <number> --add-label spec-ready
                 gh issue edit <number> --remove-label needs-info
 
+            Then make sure the issue has a type label. The type labels are:
+              bug            something is broken
+              enhancement    a new feature or request
+              documentation  documentation only
+              question       asks something, requests no change
+            If the issue already has at least one of them, leave its type
+            labels as they are. Otherwise add the one that fits best:
+                gh issue edit <number> --add-label <type label>
+            Every issue must end the run with a type label.
+
             Removing a label the issue does not have may fail; that failure
-            is fine to ignore. Never touch other labels, titles, bodies,
-            milestones or assignees, never close or reopen anything, and
-            never write code, branches or pull requests.
+            is fine to ignore. Never touch labels other than the six above,
+            titles, bodies, milestones or assignees, never close or reopen
+            anything, and never write code, branches or pull requests.
           claude_args: |
             --allowedTools "Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh issue edit:*),Bash(gh label list:*)"

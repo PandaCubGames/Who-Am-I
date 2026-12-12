@@ -29,6 +29,7 @@ The same rules, skills and roles are available to every supported agent:
   - `needs-info`: the issue is waiting on the reporter for details a spec needs.
   - `spec-ready`: the issue carries everything an OpenSpec proposal needs — the signal that an agent can start `/opsx:propose` from it.
   - Owner only: it runs only on issues opened by the owner (PandaCubGames) and only when the owner triggers it. Anyone else's issue, comment or manual run skips it silently, so no other user can make Claude act.
+  - It also gives every issue a type label if it has none: `bug`, `enhancement` (a new feature), `documentation` or `question`. Labels it finds are kept, so the owner can always relabel by hand.
   - The bot only comments and labels; it never writes code, opens proposals, branches or PRs, and never closes issues. It needs the `ANTHROPIC_API_KEY` Actions secret, which the owner sets by hand; the repository only ever contains the name.
 - **Work on an issue starts with a proposal.** When an agent picks up an existing GitHub issue (a feature request or bug the owner filed), its first step is to create an OpenSpec proposal for that issue (`/opsx:propose` in Claude Code, `$openspec-propose` in Codex) — never code straight from the issue. Prefer issues labeled `spec-ready`; a `needs-info` issue is still waiting on its reporter.
   - The proposal names the issue it answers (e.g. `#12`), and the issue already exists, so no new one is opened.
