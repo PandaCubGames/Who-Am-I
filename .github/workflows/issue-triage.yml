@@ -12,14 +12,23 @@
 # Owner only: Claude runs only on issues the owner (PandaCubGames) opened,
 # and only when the owner is the one who triggered the run. Anyone else's
 # issue, comment or dispatch skips the job silently, so no other user can
-# make Claude act or spend the API key.
+# make Claude act or use the Anthropic credentials.
 #
 # - issues (opened): first triage when the owner opens an issue.
 # - issue_comment (created): re-triage when the owner answers on their own
 #   open issue. PR comments and closed issues are skipped.
 # - workflow_dispatch: manual re-triage of one of the owner's issues.
 #
-# Secret: ANTHROPIC_API_KEY (Actions secret, set by the owner by hand).
+# Auth: Anthropic Workload Identity Federation, no API key. The job's
+# GitHub OIDC token (audience https://api.anthropic.com) is exchanged for a
+# short-lived Anthropic token. The owner sets up the issuer, service account
+# and federation rule in the Claude Console, and stores their IDs in three
+# repository variables (Settings -> Secrets and variables -> Actions ->
+# Variables): ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID and
+# ANTHROPIC_SERVICE_ACCOUNT_ID. They are identifiers, not credentials. The
+# federation rule should match only this repository's main branch
+# (sub prefix repo:PandaCubGames/Who-Am-I:ref:refs/heads/main), which is
+# where issue and issue_comment runs come from.
 # Only the issue NUMBER enters the prompt — the issue text is read by the
 # bot itself and treated as data.
 #
@@ -44,6 +53,7 @@ on:
 permissions:
   contents: read
   issues: write
+  id-token: write # mint the GitHub OIDC token exchanged for an Anthropic token
 
 # One run per issue: a reporter posting three answers costs one run.
 concurrency:
@@ -97,7 +107,11 @@ jobs:
         if: steps.owner.outputs.run == 'true'
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Workload Identity Federation. Don't add anthropic_api_key here:
+          # a static key takes precedence and federation would be skipped.
+          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
             REPO: ${{ github.repository }}
