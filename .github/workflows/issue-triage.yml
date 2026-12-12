@@ -18,6 +18,10 @@
 # - issue_comment (created): re-triage when the owner answers on their own
 #   open issue. PR comments and closed issues are skipped.
 # - workflow_dispatch: manual re-triage of one of the owner's issues.
+#   Tick "debug" to print Claude's full output (including API errors) in
+#   the job log for that one run. It is off for every other run because
+#   this repository's logs are public; the output holds only public issue
+#   text, and secrets stay masked.
 #
 # Auth: Anthropic Workload Identity Federation, no API key. The job's
 # GitHub OIDC token (audience https://api.anthropic.com) is exchanged for a
@@ -49,6 +53,11 @@ on:
         description: "Number of the issue to re-triage"
         required: true
         type: number
+      debug:
+        description: "Print Claude's full output in the log (for debugging failed runs)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -112,6 +121,9 @@ jobs:
           anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
           anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
           anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          # Full output only on a manual run with "debug" ticked; issue and
+          # comment runs have no inputs, so this stays false for them.
+          show_full_output: ${{ github.event_name == 'workflow_dispatch' && inputs.debug }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
             REPO: ${{ github.repository }}
