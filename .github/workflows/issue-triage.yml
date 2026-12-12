@@ -7,21 +7,24 @@
 # toggles the `needs-info` / `spec-ready` labels. It only comments and
 # labels: it never writes code, creates branches or PRs, or closes issues.
 #
-# - issues (opened): first triage while the reporter is present.
-# - issue_comment (created): re-triage when someone answers. Guards skip
-#   PR comments, bot comments (including the bot's own) and closed issues.
-# - workflow_dispatch: manual re-triage of one issue by number.
+# Owner only: Claude runs only on issues the owner (PandaCubGames) opened,
+# and only when the owner is the one who triggered the run. Anyone else's
+# issue, comment or dispatch skips the job silently, so no other user can
+# make Claude act or spend the API key.
+#
+# - issues (opened): first triage when the owner opens an issue.
+# - issue_comment (created): re-triage when the owner answers on their own
+#   open issue. PR comments and closed issues are skipped.
+# - workflow_dispatch: manual re-triage of one of the owner's issues.
 #
 # Secret: ANTHROPIC_API_KEY (Actions secret, set by the owner by hand).
 # Only the issue NUMBER enters the prompt — the issue text is read by the
-# bot itself and treated as data, because anyone can write it.
+# bot itself and treated as data.
 #
-# The action normally refuses actors without write access, which here is
-# everyone but the owner — the opposite of what issue intake needs. Per
-# the action's security docs, `allowed_non_write_users: "*"` with the
-# job's own short-lived GITHUB_TOKEN (never a PAT) is the supported setup
-# for exactly this case: the token is scoped to the permissions below and
-# the tool allowlist keeps Claude to reading, commenting and labeling.
+# Because only the owner, who has write access, can trigger it, the action
+# keeps its default refusal of actors without write access, and the job's
+# own short-lived GITHUB_TOKEN (never a PAT) is scoped to the permissions
+# below; the tool allowlist keeps Claude to reading, commenting and labeling.
 name: Issue triage
 
 on:
@@ -50,24 +53,50 @@ jobs:
     name: Triage the issue
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Owner only (see the header). For workflow_dispatch the issue's author
+    # is checked in the first step, since the event doesn't carry the issue.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.issue.pull_request == null &&
-       github.event.sender.type != 'Bot' &&
-       github.event.issue.state == 'open')
+      github.actor == 'PandaCubGames' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.issue.pull_request == null &&
+        github.event.issue.user.login == 'PandaCubGames' &&
+        github.event.sender.login == 'PandaCubGames' &&
+        github.event.issue.state == 'open'))
     steps:
+      - name: Check the dispatched issue is the owner's
+        id: owner
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          if [ "$EVENT" != "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          author="$(gh api "repos/$REPO/issues/$ISSUE" \
+            --jq 'if .pull_request then "" else .user.login end')"
+          if [ "$author" = "PandaCubGames" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Issue #$ISSUE isn't an issue opened by the owner; skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Check out the repository
+        if: steps.owner.outputs.run == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
 
       - name: Triage with Claude
+        if: steps.owner.outputs.run == 'true'
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          allowed_non_write_users: "*"
           prompt: |
             REPO: ${{ github.repository }}
             ISSUE NUMBER: ${{ github.event.issue.number || inputs.issue }}

@@ -42,6 +42,8 @@ See `proposal.md` — Why. The repository already runs one workflow (`commit-lin
 
 8. **Model: the action's default.** Triage is a short reasoning task; tuning the model is a later `.yml` edit if cost or quality says so.
 
+9. **Owner only.** The job runs only when the owner (PandaCubGames) triggers it on an issue the owner opened; for `workflow_dispatch` a first step checks the issue's author. Anyone else's issue or comment skips the job silently, so no other user can make Claude act or spend the API key. Since only the owner, who has write access, can trigger it, the action keeps its default refusal of non-write actors (no `allowed_non_write_users`). This supersedes the reporter-facing intake in the goals above: the owner decided the bot serves only the owner's own issues.
+
 ## Risks / Trade-offs
 
 - [Prompt injection via issue text] → the job's token can only comment and label (Decision 5); the prompt says to treat issue content as data; no secrets beyond the API key are reachable, and the key itself is only usable against the Anthropic API.
