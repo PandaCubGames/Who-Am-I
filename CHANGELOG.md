@@ -13,6 +13,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - License: GPL-3.0-or-later (`LICENSE`, SPDX headers), license rules for dependencies and game content, and `ATTRIBUTION.md`.
 - `README.md` and `CONTRIBUTING.md`.
 - CI: GitHub Actions workflow that checks every commit merged to `main` (and PR titles) against Conventional Commits.
+- CI: a secret-scan workflow (`.github/workflows/secret-scan.yml`) runs Gitleaks, at the version the pre-commit hook pins, over every commit in a pull request and every push to `main`, with findings redacted in the log.
 - `VERSION` file and this changelog.
 - OpenSpec workflow: generated skills for Claude Code (`.claude/skills/`) and Codex (`.agents/skills/`), `/opsx:*` commands, `openspec/` config with the testing rules, and the `spec-writer` / `spec-implementer` subagent roles for both tools.
 - Codex setup guide (`docs/codex-setup.md`).
