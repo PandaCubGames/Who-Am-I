@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 PandaCubGames
+#
+# Gives every pull request the labels of the issues it closes, so a PR
+# carries the same type label (`bug`, `enhancement`, ...) as its issue.
+# The issue is the one the PR links with a closing keyword, e.g.
+# "Closes #12" in the PR body, as AGENTS.md asks every PR to do.
+#
+# The triage-status labels `needs-info` and `spec-ready` describe the
+# issue's readiness, not the change, so they are not copied. Labels are
+# only added, never removed, so labels set by hand stay.
+#
+# Runs on pull_request_target so it can label PRs from forks too. That
+# event runs with a write token, so this workflow never checks out or
+# runs the PR's code: it only reads labels through the GitHub API.
+name: PR labels from issues
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  issues: read
+  pull-requests: write
+
+concurrency:
+  group: pr-issue-labels-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  copy-labels:
+    name: Copy labels from linked issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Copy the linked issues' labels to the PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # GitHub resolves the PR's closing references (keywords in the
+          # body and issues linked in the sidebar) itself.
+          issues="$(gh pr view "$PR" --repo "$REPO" \
+            --json closingIssuesReferences \
+            --jq '.closingIssuesReferences[].number')"
+          if [ -z "$issues" ]; then
+            echo "PR #$PR links no issue it closes; nothing to copy."
+            exit 0
+          fi
+
+          labels=""
+          for issue in $issues; do
+            echo "PR #$PR closes issue #$issue."
+            labels+="$(gh api "repos/$REPO/issues/$issue/labels" \
+              --jq '.[].name | select(. != "needs-info" and . != "spec-ready")')"$'\n'
+          done
+          labels="$(printf '%s' "$labels" | sed '/^$/d' | sort -u)"
+          if [ -z "$labels" ]; then
+            echo "The linked issues have no labels to copy."
+            exit 0
+          fi
+
+          args=()
+          while IFS= read -r label; do
+            echo "Adding label: $label"
+            args+=(-f "labels[]=$label")
+          done <<< "$labels"
+          gh api --method POST "repos/$REPO/issues/$PR/labels" "${args[@]}" > /dev/null

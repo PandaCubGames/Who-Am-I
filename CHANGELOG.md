@@ -17,6 +17,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - OpenSpec workflow: generated skills for Claude Code (`.claude/skills/`) and Codex (`.agents/skills/`), `/opsx:*` commands, `openspec/` config with the testing rules, and the `spec-writer` / `spec-implementer` subagent roles for both tools.
 - Codex setup guide (`docs/codex-setup.md`).
 - `scripts/setup-dev.sh`: installs Go tooling checks, OpenSpec, Commitizen and pre-commit at the pinned versions and enables the hooks.
+- CI: a PR-labels workflow (`.github/workflows/pr-issue-labels.yml`) copies the labels of the issues a pull request closes onto the PR, so it carries the same type label as its issue (`needs-info` and `spec-ready` aren't copied).
 - Go module scaffold (`go.mod`) and the `cmd/whoami-server` entry point stub.
 - Agent rule: every new spec (OpenSpec change) is tracked as a GitHub issue, opened on the owner's approval and closed by the implementing PR.
 - Agent rule: work picked up from an existing GitHub issue starts with an OpenSpec proposal that names the issue; implementation waits for the owner's approval.
