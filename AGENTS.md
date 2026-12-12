@@ -225,8 +225,11 @@ Workflows live in `.github/workflows/`.
   - **On every pull request** (any target branch): checks every commit in the PR and the PR title. It re-runs when the title is edited.
   - **On pushes to `main`:** checks the pushed commits, as a safety net.
   - Merge commits (`Merge branch …`, `Merge pull request …`) are allowed.
+- **`secret-scan.yml`** runs Gitleaks over every commit in a pull request (any target branch) and over every push to `main`, so a secret that skipped the local hooks is caught before it merges.
+  - It downloads the Gitleaks release at the version pinned in `.pre-commit-config.yaml` and checks its SHA-256 before running it. Bump both places, and the checksum, together.
+  - Findings are redacted in the log, because the repository is public.
 - **Once the GitHub repo exists**, set up branch protection on `main`:
-  - Require the **"Conventional commits"** check to pass before merging.
+  - Require the **"Conventional commits"** and **"Gitleaks"** checks to pass before merging.
   - Allow **merge commits** (matches the local `--no-ff` flow). If squash merging is ever enabled, the PR title becomes the commit message, which is why the title is checked too.
 - **Workflow security:**
   - Pin third-party actions to a full commit SHA, with the version in a comment.
