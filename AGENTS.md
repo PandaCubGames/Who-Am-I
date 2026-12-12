@@ -235,7 +235,7 @@ Workflows live in `.github/workflows/`.
   - Pin tool versions, e.g. `commitizen==x.y.z`, and keep them in sync with `.pre-commit-config.yaml`.
 - **`pr-issue-labels.yml`** gives every pull request the labels of the issues it closes (`Closes #<n>`), so a PR carries the same type label as its issue.
   - The triage-status labels `needs-info` and `spec-ready` aren't copied, and labels are only added, never removed.
-  - It runs on `pull_request_target` to label fork PRs too, so it never checks out or runs the PR's code; it only reads labels through the GitHub API.
+  - It runs on `pull_request`, because GitHub blocks `pull_request_target` by default in public repositories. So it labels PRs from branches in this repository and skips fork PRs, whose token is read-only. It never checks out or runs the PR's code; it only reads labels through the GitHub API.
 - Small, focused commits with messages that explain *why*, not just *what*.
 - **Author identity:** all commits use the GitHub noreply address, `PandaCubGames <38363869+PandaCubGames@users.noreply.github.com>`, set in the repo's local git config. Never commit with a personal email.
 - **Signed commits:** every commit and tag is signed with an SSH signing key registered on GitHub, so it shows as **Verified**.

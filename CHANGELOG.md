@@ -27,3 +27,4 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Dependency: `github.com/coder/websocket` (ISC); the Go minimum moved to 1.26 with it.
 - CI: an issue-triage GitHub Action (OpenSpec change `add-issue-triage-action`, issue #3) — Claude reads every issue the owner opens and the owner's answers on it (owner only: anyone else's issue or comment is skipped), asks for what an OpenSpec proposal still needs, and toggles the `needs-info` / `spec-ready` labels. It requires the `ANTHROPIC_API_KEY` Actions secret (name only in the repository).
 - CI: the issue-triage bot also gives every issue a type label (`bug`, `enhancement`, `documentation` or `question`) when it has none, so every issue carries a label.
+- CI: the PR-labels workflow runs on `pull_request` instead of `pull_request_target`, which GitHub blocks by default in public repositories, so it actually runs (issue #15). Fork PRs are skipped.
