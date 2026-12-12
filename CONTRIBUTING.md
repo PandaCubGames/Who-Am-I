@@ -39,7 +39,7 @@ git pull
 git switch -c feat/room-lobby
 ```
 
-Branch names follow `<type>/<short-kebab-description>`:
+Branch names follow `<type>/<issue-number>`, naming the GitHub issue the branch answers (e.g. `feat/12`). A change with no issue falls back to `<type>/<short-kebab-description>`. The types:
 
 | Prefix | Use for |
 |---|---|

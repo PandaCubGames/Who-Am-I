@@ -83,7 +83,7 @@ The same rules, skills and roles are available to every supported agent:
 
 - **Never commit directly to `main`.** The only exception was the initial bootstrap commit.
 - Every change — feature, fix, test, experiment, docs, refactor — starts on a new branch created from an up-to-date `main`.
-- Branch naming: `<type>/<short-kebab-description>`
+- Branch naming: `<type>/<issue-number>` — the number of the GitHub issue the branch answers (every spec has one; see "AI agent setup").
   - `feat/` new functionality
   - `fix/` bug fixes
   - `test/` tests or experiments
@@ -91,7 +91,8 @@ The same rules, skills and roles are available to every supported agent:
   - `refactor/` code restructuring with no behavior change
   - `chore/` tooling, config, dependencies
   - `ci/` CI pipelines (GitHub Actions)
-  - Example: `feat/room-lobby`, `fix/turn-order-race`
+  - Example: `feat/12`, `ci/3`.
+  - For the rare change with no issue (e.g. a docs typo), fall back to a short kebab description: `docs/fix-readme-typo`.
 - Keep one logical change per branch. Unrelated work goes on a separate branch.
 
 ## 3. Finishing a branch — only the owner merges
