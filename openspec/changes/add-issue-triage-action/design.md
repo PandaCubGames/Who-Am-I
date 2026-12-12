@@ -44,9 +44,11 @@ See `proposal.md` — Why. The repository already runs one workflow (`commit-lin
 
 9. **Owner only.** The job runs only when the owner (PandaCubGames) triggers it on an issue the owner opened; for `workflow_dispatch` a first step checks the issue's author. Anyone else's issue or comment skips the job silently, so no other user can make Claude act or spend the API key. Since only the owner, who has write access, can trigger it, the action keeps its default refusal of non-write actors (no `allowed_non_write_users`). This supersedes the reporter-facing intake in the goals above: the owner decided the bot serves only the owner's own issues.
 
+10. **Auth: Workload Identity Federation instead of an API key.** The job requests a GitHub OIDC token (`id-token: write`, audience `https://api.anthropic.com`) and the action exchanges it for a short-lived Anthropic token through a federation rule the owner sets up in the Claude Console. The rule should match only this repository's `main` branch (subject prefix `repo:PandaCubGames/Who-Am-I:ref:refs/heads/main`, plus the `repository_owner` and `ref` claims), so no other repository, branch or fork can use it. The rule, organization and service-account IDs live in Actions variables; they are identifiers, not credentials. This supersedes Decision 6: no long-lived key exists to leak or rotate. No IDs, no triage: the step fails visibly.
+
 ## Risks / Trade-offs
 
-- [Prompt injection via issue text] → the job's token can only comment and label (Decision 5); the prompt says to treat issue content as data; no secrets beyond the API key are reachable, and the key itself is only usable against the Anthropic API.
+- [Prompt injection via issue text] → the job's token can only comment and label (Decision 5); the prompt says to treat issue content as data; no long-lived secrets are reachable; the Anthropic token is short-lived and only usable against the Anthropic API.
 - [API cost on chatty issues] → per-issue concurrency with cancellation, bot-sender guard, issues-only trigger. If cost still bites, a follow-up can rate-limit by label.
 - [The action's input names change across releases] → pinned SHA; upgrades are deliberate `ci/` branches.
 - [Bot tone annoys reporters] → the prompt asks only specific missing questions and otherwise summarizes; one comment per run, not a form letter.
