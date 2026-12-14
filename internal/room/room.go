@@ -36,6 +36,10 @@ const codeLen = 4
 // maxFindResults caps how many rooms one find lists.
 const maxFindResults = 50
 
+// emptyRoomTTL is how long a room with no connected member lives before
+// the sweep removes it (the owner's answer on issue #5).
+const emptyRoomTTL = 2 * time.Hour
+
 // member is one seat in a room: a player id, the name they joined with,
 // and whether their connection is still open.
 type member struct {
@@ -53,6 +57,10 @@ type room struct {
 	seq       int // last player id issued
 	hostID    string
 	members   []*member // seat order = join order
+
+	// emptySince is when the last connected member dropped; zero while
+	// anyone is connected.
+	emptySince time.Time
 }
 
 // Registry holds every live room under one lock. Create one with
@@ -90,6 +98,7 @@ func NewRegistry(rnd *rand.Rand, now func() time.Time) *Registry {
 func (r *Registry) Create(name, playerName, password string) (code, playerID string, state protocol.RoomUpdateData, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.sweep()
 	code, err = r.drawCode()
 	if err != nil {
 		return "", "", protocol.RoomUpdateData{}, err
@@ -113,6 +122,7 @@ func (r *Registry) Create(name, playerName, password string) (code, playerID str
 func (r *Registry) Join(code, playerName, password string) (roomCode, playerID string, state protocol.RoomUpdateData, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.sweep()
 	rm, ok := r.rooms[strings.ToUpper(code)]
 	if !ok {
 		return "", "", protocol.RoomUpdateData{}, ErrRoomNotFound
@@ -126,6 +136,7 @@ func (r *Registry) Join(code, playerName, password string) (roomCode, playerID s
 		}
 	}
 	m := rm.seat(playerName)
+	rm.emptySince = time.Time{} // someone is connected again
 	return rm.code, m.id, rm.state(), nil
 }
 
@@ -135,6 +146,7 @@ func (r *Registry) Join(code, playerName, password string) (roomCode, playerID s
 func (r *Registry) Find(query string) []protocol.RoomSummary {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.sweep()
 	query = strings.ToLower(query)
 	matched := make([]*room, 0, len(r.rooms))
 	for _, rm := range r.rooms {
@@ -164,6 +176,56 @@ func (r *Registry) Find(query string) []protocol.RoomSummary {
 		}
 	}
 	return out
+}
+
+// Disconnect marks a member's connection closed. The member keeps their
+// seat and name. When the host dropped, the longest-seated connected
+// member becomes host; when nobody is left connected, the host stays and
+// the room's emptiness is stamped. It returns the new roster and whether
+// the room (still) exists.
+func (r *Registry) Disconnect(code, playerID string) (protocol.RoomUpdateData, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rm, ok := r.rooms[code]
+	if !ok {
+		return protocol.RoomUpdateData{}, false
+	}
+	for _, m := range rm.members {
+		if m.id == playerID {
+			m.connected = false
+		}
+	}
+	if !rm.memberConnected(rm.hostID) {
+		for _, m := range rm.members {
+			if m.connected {
+				rm.hostID = m.id
+				break
+			}
+		}
+	}
+	if rm.connectedCount() == 0 {
+		rm.emptySince = r.now()
+	}
+	return rm.state(), true
+}
+
+// Sweep removes every room that has been empty for two hours or more.
+// Create, Join and Find sweep on their own; the server can also call this
+// on a timer so abandoned rooms do not wait for the next request.
+func (r *Registry) Sweep() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sweep()
+}
+
+// sweep removes expired rooms. Callers hold the lock.
+func (r *Registry) sweep() {
+	now := r.now()
+	for code, rm := range r.rooms {
+		if !rm.emptySince.IsZero() && now.Sub(rm.emptySince) >= emptyRoomTTL {
+			delete(r.rooms, code)
+		}
+	}
 }
 
 // State returns a room's current roster, for a snapshot outside a change.
@@ -205,6 +267,25 @@ func (rm *room) seat(name string) *member {
 	m := &member{id: fmt.Sprintf("p%d", rm.seq), name: name, connected: true}
 	rm.members = append(rm.members, m)
 	return m
+}
+
+func (rm *room) memberConnected(id string) bool {
+	for _, m := range rm.members {
+		if m.id == id {
+			return m.connected
+		}
+	}
+	return false
+}
+
+func (rm *room) connectedCount() int {
+	n := 0
+	for _, m := range rm.members {
+		if m.connected {
+			n++
+		}
+	}
+	return n
 }
 
 // state snapshots the roster in seat order.
