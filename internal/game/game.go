@@ -406,10 +406,116 @@ func (g *Game) resolveGuess(r *voteRound) []Outgoing {
 	return append(outs, g.afterRightGuess()...)
 }
 
-// afterRightGuess passes the turn after a right guess. The end of the
-// game arrives in the next task; until then the turn simply moves on.
+// afterRightGuess ends the game once every connected player has guessed
+// right, and passes the turn otherwise.
 func (g *Game) afterRightGuess() []Outgoing {
+	if out, over := g.endIfAllGuessed(); over {
+		return out
+	}
 	return g.passTurn()
+}
+
+// endIfAllGuessed ends the game with all_guessed when no connected player
+// is still guessing. A disconnected player cannot guess and does not hold
+// the game open.
+func (g *Game) endIfAllGuessed() ([]Outgoing, bool) {
+	for _, p := range g.players {
+		if p.connected && !p.guessedRight {
+			return nil, false
+		}
+	}
+	g.phase = ended
+	return []Outgoing{{Msg: protocol.NewGameEnded(protocol.GameEndedData{
+		Reason: protocol.EndAllGuessed,
+	})}}, true
+}
+
+// Disconnect tells the game a player's connection closed. The player keeps
+// their seat and the game goes on without them: their turn is skipped,
+// votes stop waiting for them, and during picking their assignments are
+// rewired. Only when fewer than two connected players remain does the game
+// end, with player_left. A player the game does not know, or a game that
+// has ended, is a no-op.
+func (g *Game) Disconnect(playerID string) []Outgoing {
+	p := g.byID[playerID]
+	if p == nil || g.phase == ended || !p.connected {
+		return nil
+	}
+	p.connected = false
+	if len(g.Recipients()) < 2 {
+		g.phase = ended
+		return []Outgoing{{Msg: protocol.NewGameEnded(protocol.GameEndedData{
+			Reason:   protocol.EndPlayerLeft,
+			PlayerID: playerID,
+		})}}
+	}
+	if g.phase == picking {
+		return g.dropPicker(playerID)
+	}
+	var outs []Outgoing
+	switch {
+	case g.round != nil:
+		// The round stops waiting for the dropped player; a vote they
+		// already cast keeps counting. The actor's own disconnect changes
+		// nothing here: the others still vote.
+		if g.roundComplete() {
+			outs = g.resolveRound()
+		}
+	case g.players[g.turn].id == playerID:
+		outs = g.passTurn()
+	}
+	if g.phase == playing {
+		if endOuts, over := g.endIfAllGuessed(); over {
+			outs = append(outs, endOuts...)
+		}
+	}
+	return outs
+}
+
+// dropPicker rewires the picking cycle around a player who disconnected
+// during picking: the pick for them is dropped, and when the player they
+// were to pick for still lacks a pick, that assignment passes to the
+// player who was picking for the disconnected one, with a new pick_for.
+// The last needed pick may already be in, which starts the turns.
+func (g *Game) dropPicker(playerID string) []Outgoing {
+	target := g.assign[playerID]
+	delete(g.assign, playerID)
+	delete(g.picks, playerID) // the identity picked for them is dropped
+	// Whoever was picking for the dropped player has nothing to pick
+	// there anymore.
+	var freed string
+	for picker, t := range g.assign {
+		if t == playerID {
+			delete(g.assign, picker)
+			freed = picker
+			break
+		}
+	}
+	var outs []Outgoing
+	// When the dropped player's own pick was still missing, the player
+	// they were to pick for needs a new picker: the dropped player's own
+	// picker when there was one, else any connected player with no pick
+	// left to make (earlier disconnects guarantee one exists).
+	if target != "" && g.picks[target] == "" {
+		newPicker := freed
+		if newPicker == "" {
+			for _, p := range g.players {
+				_, busy := g.assign[p.id]
+				if p.connected && p.id != target && !busy {
+					newPicker = p.id
+					break
+				}
+			}
+		}
+		if newPicker != "" {
+			g.assign[newPicker] = target
+			outs = append(outs, Outgoing{To: newPicker, Msg: protocol.NewPickFor(target)})
+		}
+	}
+	if g.picksComplete() {
+		return append(outs, g.beginPlay()...)
+	}
+	return outs
 }
 
 // passTurn moves the turn to the next connected player in seat order who
