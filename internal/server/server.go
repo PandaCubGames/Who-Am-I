@@ -238,8 +238,9 @@ func (s *Server) serveConn(ctx context.Context, conn *websocket.Conn) {
 	}
 }
 
-// dropMember marks a closing connection's seat disconnected and tells the
-// room. A connection that never joined a room has nothing to do.
+// dropMember removes a closing connection's member from its room (a
+// lobby disconnect removes the player, the owner's rule) and tells the
+// survivors. A connection that never joined a room has nothing to do.
 func (s *Server) dropMember(sess *session) {
 	if sess.roomCode == "" {
 		return
@@ -247,7 +248,7 @@ func (s *Server) dropMember(sess *session) {
 	s.mu.Lock()
 	delete(s.members, memberKey{code: sess.roomCode, playerID: sess.playerID})
 	s.mu.Unlock()
-	state, ok := s.rooms.Disconnect(sess.roomCode, sess.playerID)
+	state, ok := s.rooms.Leave(sess.roomCode, sess.playerID)
 	if !ok {
 		return
 	}

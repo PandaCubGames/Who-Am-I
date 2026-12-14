@@ -35,38 +35,41 @@ func threeSeats(t *testing.T, r *Registry) (code string, ids [3]string) {
 	return code, ids
 }
 
-func TestDisconnectKeepsTheSeat(t *testing.T) {
+func TestLeaveRemovesTheSeat(t *testing.T) {
 	r, _ := clockRegistry()
 	code, ids := threeSeats(t, r)
 
-	state, ok := r.Disconnect(code, ids[1])
+	state, ok := r.Leave(code, ids[1])
 	if !ok {
-		t.Fatal("Disconnect: room gone")
+		t.Fatal("Leave: room gone")
 	}
-	if len(state.Players) != 3 {
-		t.Fatalf("players = %+v, want all three seats kept", state.Players)
+	if len(state.Players) != 2 {
+		t.Fatalf("players = %+v, want Bea's seat removed", state.Players)
 	}
-	if state.Players[1].PlayerID != ids[1] || state.Players[1].Name != "Bea" {
-		t.Errorf("seat 2 = %+v, want Bea still seated", state.Players[1])
-	}
-	if state.Players[1].Connected {
-		t.Error("Bea still marked connected after disconnect")
-	}
-	if !state.Players[0].Connected || !state.Players[2].Connected {
-		t.Errorf("players = %+v, want the others still connected", state.Players)
+	if state.Players[0].PlayerID != ids[0] || state.Players[1].PlayerID != ids[2] {
+		t.Errorf("players = %+v, want Ana then Cid in their original order", state.Players)
 	}
 	if state.Host != ids[0] {
 		t.Errorf("host = %q, want unchanged %q", state.Host, ids[0])
 	}
+	for _, p := range state.Players {
+		if !p.Connected {
+			t.Errorf("player %+v marked disconnected, want everyone in a lobby connected", p)
+		}
+	}
 }
 
-func TestDisconnectedMembersNameStaysTaken(t *testing.T) {
+func TestTheNameIsFreeAgain(t *testing.T) {
 	r, _ := clockRegistry()
 	code, ids := threeSeats(t, r)
-	r.Disconnect(code, ids[1])
+	r.Leave(code, ids[1])
 
-	if _, _, _, err := r.Join(code, "Bea", ""); !errors.Is(err, ErrNameTaken) {
-		t.Errorf("Join with a disconnected member's name: err = %v, want %v", err, ErrNameTaken)
+	_, _, state, err := r.Join(code, "Bea", "")
+	if err != nil {
+		t.Fatalf("Join with a left member's name: %v, want the name free again", err)
+	}
+	if len(state.Players) != 3 || state.Players[2].Name != "Bea" {
+		t.Errorf("players = %+v, want the new Bea seated last", state.Players)
 	}
 }
 
@@ -74,32 +77,44 @@ func TestHostHandoverToTheSecondSeat(t *testing.T) {
 	r, _ := clockRegistry()
 	code, ids := threeSeats(t, r)
 
-	state, _ := r.Disconnect(code, ids[0])
+	state, _ := r.Leave(code, ids[0])
 	if state.Host != ids[1] {
 		t.Errorf("host = %q, want the second seat %q", state.Host, ids[1])
 	}
 
-	// The new host drops too: the third seat takes over.
-	state, _ = r.Disconnect(code, ids[1])
+	// The new host leaves too: the third seat takes over.
+	state, _ = r.Leave(code, ids[1])
 	if state.Host != ids[2] {
 		t.Errorf("host = %q, want the third seat %q", state.Host, ids[2])
 	}
+}
 
-	// Nobody is connected: the host stays unchanged.
-	state, _ = r.Disconnect(code, ids[2])
-	if state.Host != ids[2] {
-		t.Errorf("host = %q, want unchanged %q with nobody connected", state.Host, ids[2])
+func TestJoiningARoomEveryoneLeftMakesTheJoinerHost(t *testing.T) {
+	r, _ := clockRegistry()
+	code, ids := threeSeats(t, r)
+	for _, id := range ids {
+		r.Leave(code, id)
+	}
+
+	_, playerID, state, err := r.Join(code, "Dan", "")
+	if err != nil {
+		t.Fatalf("Join a memberless room: %v", err)
+	}
+	if state.Host != playerID {
+		t.Errorf("host = %q, want the reviving joiner %q", state.Host, playerID)
+	}
+	if len(state.Players) != 1 {
+		t.Errorf("players = %+v, want only Dan", state.Players)
 	}
 }
 
 func TestEmptyRoomExpiresAfterTwoHours(t *testing.T) {
 	r, now := clockRegistry()
-	code, _, _, err := r.Create("Friday night", "Ana", "")
+	code, playerID, _, err := r.Create("Friday night", "Ana", "")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	state, _ := r.State(code)
-	r.Disconnect(code, state.Players[0].PlayerID)
+	r.Leave(code, playerID)
 
 	// One moment before two hours: still listed and still joinable.
 	*now = now.Add(2*time.Hour - time.Nanosecond)
@@ -119,12 +134,11 @@ func TestEmptyRoomExpiresAfterTwoHours(t *testing.T) {
 
 func TestJoinJustBeforeExpiryKeepsTheRoom(t *testing.T) {
 	r, now := clockRegistry()
-	code, _, _, err := r.Create("Friday night", "Ana", "")
+	code, playerID, _, err := r.Create("Friday night", "Ana", "")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	state, _ := r.State(code)
-	r.Disconnect(code, state.Players[0].PlayerID)
+	r.Leave(code, playerID)
 
 	*now = now.Add(2*time.Hour - time.Minute)
 	if _, _, _, err := r.Join(code, "Bea", ""); err != nil {
@@ -132,7 +146,7 @@ func TestJoinJustBeforeExpiryKeepsTheRoom(t *testing.T) {
 	}
 
 	// The join cleared the emptiness: two more hours later the room is
-	// still there, because Bea is connected.
+	// still there, because Bea is a member.
 	*now = now.Add(2 * time.Hour)
 	if got := r.Find(""); len(got) != 1 {
 		t.Errorf("Find after a rescuing join = %+v, want the room kept", got)
@@ -141,12 +155,11 @@ func TestJoinJustBeforeExpiryKeepsTheRoom(t *testing.T) {
 
 func TestSweepRemovesExpiredRooms(t *testing.T) {
 	r, now := clockRegistry()
-	code, _, _, err := r.Create("Friday night", "Ana", "")
+	code, playerID, _, err := r.Create("Friday night", "Ana", "")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	state, _ := r.State(code)
-	r.Disconnect(code, state.Players[0].PlayerID)
+	r.Leave(code, playerID)
 
 	*now = now.Add(2 * time.Hour)
 	r.Sweep()

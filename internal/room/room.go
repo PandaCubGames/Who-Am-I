@@ -2,9 +2,9 @@
 // Copyright (C) 2026 PandaCubGames
 
 // Package room holds the rooms players create, find and join, and the
-// lobby state of each: members in seat order, the host, connection flags
-// and empty-room expiry. It is plain state with no I/O; the server layer
-// owns connections and delivers messages.
+// lobby state of each: members in seat order, the host and empty-room
+// expiry. It is plain state with no I/O; the server layer owns
+// connections and delivers messages.
 package room
 
 import (
@@ -41,7 +41,9 @@ const maxFindResults = 50
 const emptyRoomTTL = 2 * time.Hour
 
 // member is one seat in a room: a player id, the name they joined with,
-// and whether their connection is still open.
+// and whether their connection is open. In the lobby every member is
+// connected, because a lobby disconnect removes the member; the flag is
+// for the game change, where a mid-game disconnect keeps the seat.
 type member struct {
 	id        string
 	name      string
@@ -58,8 +60,8 @@ type room struct {
 	hostID    string
 	members   []*member // seat order = join order
 
-	// emptySince is when the last connected member dropped; zero while
-	// anyone is connected.
+	// emptySince is when the last member left; zero while the room has
+	// members.
 	emptySince time.Time
 }
 
@@ -136,7 +138,11 @@ func (r *Registry) Join(code, playerName, password string) (roomCode, playerID s
 		}
 	}
 	m := rm.seat(playerName)
-	rm.emptySince = time.Time{} // someone is connected again
+	rm.emptySince = time.Time{} // the room has a member again
+	if len(rm.members) == 1 {
+		// Everyone had left: the joiner revives the room and hosts it.
+		rm.hostID = m.id
+	}
 	return rm.code, m.id, rm.state(), nil
 }
 
@@ -178,32 +184,28 @@ func (r *Registry) Find(query string) []protocol.RoomSummary {
 	return out
 }
 
-// Disconnect marks a member's connection closed. The member keeps their
-// seat and name. When the host dropped, the longest-seated connected
-// member becomes host; when nobody is left connected, the host stays and
-// the room's emptiness is stamped. It returns the new roster and whether
-// the room (still) exists.
-func (r *Registry) Disconnect(code, playerID string) (protocol.RoomUpdateData, bool) {
+// Leave removes a member from the room: in the lobby a player who
+// disconnects is gone (the owner's rule), their seat disappears and their
+// name is free again. When the host left, the longest-seated remaining
+// member becomes host; when the last member left, the room's emptiness is
+// stamped. It returns the new roster and whether the room (still) exists.
+func (r *Registry) Leave(code, playerID string) (protocol.RoomUpdateData, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rm, ok := r.rooms[code]
 	if !ok {
 		return protocol.RoomUpdateData{}, false
 	}
-	for _, m := range rm.members {
+	for i, m := range rm.members {
 		if m.id == playerID {
-			m.connected = false
+			rm.members = append(rm.members[:i], rm.members[i+1:]...)
+			break
 		}
 	}
-	if !rm.memberConnected(rm.hostID) {
-		for _, m := range rm.members {
-			if m.connected {
-				rm.hostID = m.id
-				break
-			}
-		}
+	if rm.hostID == playerID && len(rm.members) > 0 {
+		rm.hostID = rm.members[0].id
 	}
-	if rm.connectedCount() == 0 {
+	if len(rm.members) == 0 {
 		rm.emptySince = r.now()
 	}
 	return rm.state(), true
@@ -267,25 +269,6 @@ func (rm *room) seat(name string) *member {
 	m := &member{id: fmt.Sprintf("p%d", rm.seq), name: name, connected: true}
 	rm.members = append(rm.members, m)
 	return m
-}
-
-func (rm *room) memberConnected(id string) bool {
-	for _, m := range rm.members {
-		if m.id == id {
-			return m.connected
-		}
-	}
-	return false
-}
-
-func (rm *room) connectedCount() int {
-	n := 0
-	for _, m := range rm.members {
-		if m.connected {
-			n++
-		}
-	}
-	return n
 }
 
 // state snapshots the roster in seat order.

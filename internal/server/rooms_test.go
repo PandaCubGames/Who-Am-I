@@ -152,7 +152,7 @@ func TestFindRoomsAnswersOnlyTheAsker(t *testing.T) {
 	wantMessage(t, ctx, ana, protocol.TypeRooms)
 }
 
-func TestDisconnectTellsTheSurvivors(t *testing.T) {
+func TestLobbyDisconnectRemovesThePlayer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	ts := httptest.NewServer(New(":0").Handler())
@@ -173,14 +173,17 @@ func TestDisconnectTellsTheSurvivors(t *testing.T) {
 	bea.CloseNow()
 
 	update := updateData(t, wantMessage(t, ctx, ana, protocol.TypeRoomUpdate))
-	if len(update.Players) != 2 {
-		t.Fatalf("roster = %+v, want Bea's seat kept", update.Players)
+	if len(update.Players) != 1 {
+		t.Fatalf("roster = %+v, want Bea removed", update.Players)
 	}
-	if update.Players[1].PlayerID != joined.PlayerID || update.Players[1].Connected {
-		t.Errorf("seat 2 = %+v, want Bea marked connected: false", update.Players[1])
+	if update.Players[0].PlayerID == joined.PlayerID {
+		t.Errorf("remaining seat = %+v, want Ana, not Bea", update.Players[0])
 	}
-	if !update.Players[0].Connected {
+	if update.Players[0].Name != "Ana" || !update.Players[0].Connected {
 		t.Errorf("seat 1 = %+v, want Ana still connected", update.Players[0])
+	}
+	if update.Host != created.PlayerID {
+		t.Errorf("host = %q, want still Ana %q", update.Host, created.PlayerID)
 	}
 }
 
