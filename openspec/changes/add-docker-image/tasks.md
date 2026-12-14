@@ -12,7 +12,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 3. Documentation
 
-- [ ] 3.1 Document the image: README gains a "Run with Docker" snippet (`docker run -p 8080:8080 ghcr.io/pandacubgames/who-am-i:latest`); AGENTS.md §8 describes `docker-image.yml` next to the other workflows (and CONTRIBUTING.md stays consistent); CHANGELOG.md records the change. Hooks pass.
+- [x] 3.1 Document the image: README gains a "Run with Docker" snippet (`docker run -p 8080:8080 ghcr.io/pandacubgames/who-am-i:latest`); AGENTS.md §8 describes `docker-image.yml` next to the other workflows (and CONTRIBUTING.md stays consistent); CHANGELOG.md records the change. Hooks pass.
 
 ## Workflow follow-up
 

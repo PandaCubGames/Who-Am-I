@@ -239,6 +239,10 @@ Workflows live in `.github/workflows/`.
 - **`pr-issue-labels.yml`** gives every pull request the labels of the issues it closes (`Closes #<n>`), so a PR carries the same type label as its issue.
   - The triage-status labels `needs-info` and `spec-ready` aren't copied, and labels are only added, never removed.
   - It runs on `pull_request`, because GitHub blocks `pull_request_target` by default in public repositories. So it labels PRs from branches in this repository and skips fork PRs, whose token is read-only. It never checks out or runs the PR's code; it only reads labels through the GitHub API.
+- **`docker-image.yml`** builds the server's Docker image on every push to `main`, smoke-tests `GET /healthz` on the freshly built amd64 image, and publishes `ghcr.io/pandacubgames/who-am-i` as `:latest` and `:<commit sha>` for `linux/amd64` and `linux/arm64` (the Dockerfile cross-compiles; no emulation).
+  - Auth is the job's own `GITHUB_TOKEN` (`permissions: packages: write`); no extra secret. Only the pinned checkout action; everything else is the docker CLI in `run:` steps.
+  - A newer push to `main` cancels a build still running (concurrency group `docker-image`).
+  - After the first image is pushed, the owner makes the package public once, in the package's settings on GitHub.
 - Small, focused commits with messages that explain *why*, not just *what*.
 - **Author identity:** all commits use the GitHub noreply address, `PandaCubGames <38363869+PandaCubGames@users.noreply.github.com>`, set in the repo's local git config. Never commit with a personal email.
 - **Signed commits:** every commit and tag is signed with an SSH signing key registered on GitHub, so it shows as **Verified**.
