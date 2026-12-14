@@ -19,7 +19,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 4. Documentation
 
-- [ ] 4.1 Update `CHANGELOG.md` (Unreleased, Added) with the room messages and rules, and mention rooms in `README.md` where the protocol is described. Verify the docs match the spec; hooks pass.
+- [x] 4.1 Update `CHANGELOG.md` (Unreleased, Added) with the room messages and rules, and mention rooms in `README.md` where the protocol is described. Verify the docs match the spec; hooks pass.
 
 ## Workflow follow-up
 
