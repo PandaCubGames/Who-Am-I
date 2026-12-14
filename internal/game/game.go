@@ -339,10 +339,77 @@ func (g *Game) resolveRound() []Outgoing {
 		})}}
 		return append(outs, g.passTurn()...)
 	default:
-		// Guesses arrive with the Guess intent in the next task; no guess
-		// round can be open yet.
-		return nil
+		return g.resolveGuess(r)
 	}
+}
+
+// Guess opens a guess on the guesser's turn and broadcasts guess_made.
+// Every other connected player then votes yes or no on it.
+func (g *Game) Guess(playerID, name string) ([]Outgoing, error) {
+	if err := g.turnAction(playerID); err != nil {
+		return nil, err
+	}
+	g.seq++
+	g.round = &voteRound{
+		kind:  guessRound,
+		id:    fmt.Sprintf("g%d", g.seq),
+		actor: playerID,
+		text:  name,
+		votes: make(map[string]string),
+	}
+	return []Outgoing{{Msg: protocol.NewGuessMade(protocol.GuessMadeData{
+		GuessID:  g.round.id,
+		PlayerID: playerID,
+		Guess:    name,
+	})}}, nil
+}
+
+// resolveGuess judges a guess once its votes are in: it is right when more
+// than half of the votes cast say yes, and a tie is wrong. Everyone gets
+// guess_result; the guesser's copy of a right one also carries their
+// identity, and they then sit out the turns. The turn passes, unless the
+// right guess was the last one the game was waiting for.
+func (g *Game) resolveGuess(r *voteRound) []Outgoing {
+	var tally protocol.GuessTally
+	for _, v := range r.votes {
+		if v == protocol.VoteYes {
+			tally.Yes++
+		} else {
+			tally.No++
+		}
+	}
+	correct := tally.Yes*2 > tally.Yes+tally.No
+	result := protocol.GuessResultData{
+		PlayerID: r.actor,
+		Guess:    r.text,
+		Correct:  correct,
+		Tally:    tally,
+	}
+	actor := g.byID[r.actor]
+	if !correct {
+		return append([]Outgoing{{Msg: protocol.NewGuessResult(result)}}, g.passTurn()...)
+	}
+	actor.guessedRight = true
+	// The guesser's copy reveals their identity; everyone else gets the
+	// result without it.
+	outs := make([]Outgoing, 0, len(g.players)+1)
+	for _, p := range g.players {
+		if !p.connected {
+			continue
+		}
+		copy := result
+		if p == actor {
+			copy.Identity = actor.identity
+		}
+		outs = append(outs, Outgoing{To: p.id, Msg: protocol.NewGuessResult(copy)})
+	}
+	return append(outs, g.afterRightGuess()...)
+}
+
+// afterRightGuess passes the turn after a right guess. The end of the
+// game arrives in the next task; until then the turn simply moves on.
+func (g *Game) afterRightGuess() []Outgoing {
+	return g.passTurn()
 }
 
 // passTurn moves the turn to the next connected player in seat order who
