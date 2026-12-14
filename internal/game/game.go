@@ -67,6 +67,16 @@ type Game struct {
 	phase   phase
 	players []*player // seat order
 	byID    map[string]*player
+
+	// Picking state: assign maps each picker to the player they pick an
+	// identity for (a random single cycle at start, rewired when a picker
+	// disconnects), and picks holds the submitted identities by the player
+	// they are for. Both empty once the game is playing.
+	assign map[string]string
+	picks  map[string]string
+
+	// turn is the seat index of the player whose turn it is.
+	turn int
 }
 
 // StartInRoom starts a game from a start_game message. current is the
@@ -98,7 +108,101 @@ func StartInRoom(current *Game, callerID, hostID string, members []Member, rnd *
 	if len(g.players) < 2 {
 		return nil, nil, refuse(protocol.CodeTooFewPlayers, "a game needs at least two connected players")
 	}
-	return g, nil, nil
+	return g, g.assignPicks(), nil
+}
+
+// assignPicks deals the identity assignments as a random single cycle over
+// the players: shuffled, each picks for the next one, wrapping around. So
+// nobody picks for themselves and everyone is picked for exactly once, for
+// any count from two up. It returns one pick_for per player.
+func (g *Game) assignPicks() []Outgoing {
+	g.assign = make(map[string]string, len(g.players))
+	g.picks = make(map[string]string, len(g.players))
+	perm := g.rnd.Perm(len(g.players))
+	out := make([]Outgoing, 0, len(g.players))
+	for i, pi := range perm {
+		picker := g.players[pi]
+		target := g.players[perm[(i+1)%len(perm)]]
+		g.assign[picker.id] = target.id
+		out = append(out, Outgoing{To: picker.id, Msg: protocol.NewPickFor(target.id)})
+	}
+	return out
+}
+
+// Pick records the identity a player picked for their assigned player. A
+// second pick before the game moves on replaces the first. Once every pick
+// the game still needs is in, the game moves to turns and every player
+// gets their game_started.
+func (g *Game) Pick(playerID, identity string) ([]Outgoing, error) {
+	if g.phase == ended {
+		return nil, refuse(protocol.CodeNoGame, "the game has ended")
+	}
+	if g.phase != picking {
+		return nil, refuse(protocol.CodeNotYourTurn, "picking is over")
+	}
+	target, ok := g.assign[playerID]
+	if !ok {
+		return nil, refuse(protocol.CodeNotYourTurn, "you have no identity to pick")
+	}
+	g.picks[target] = identity
+	if !g.picksComplete() {
+		return nil, nil
+	}
+	return g.beginPlay(), nil
+}
+
+// picksComplete reports whether every assigned pick has an identity.
+func (g *Game) picksComplete() bool {
+	for _, target := range g.assign {
+		if g.picks[target] == "" {
+			return false
+		}
+	}
+	return true
+}
+
+// beginPlay moves the game from picking to turns: it seals the picked
+// identities and builds each player's game_started, which lists every
+// identity the recipient may see and leaves out their own.
+func (g *Game) beginPlay() []Outgoing {
+	for target, identity := range g.picks {
+		g.byID[target].identity = identity
+	}
+	g.assign, g.picks = nil, nil
+	g.phase = playing
+	// The first turn goes to the first seat, skipping anyone who
+	// disconnected during picking.
+	for i, p := range g.players {
+		if p.connected {
+			g.turn = i
+			break
+		}
+	}
+
+	roster := make([]protocol.GamePlayer, len(g.players))
+	for i, p := range g.players {
+		roster[i] = protocol.GamePlayer{PlayerID: p.id, Name: p.name}
+	}
+	first := g.players[g.turn].id
+	out := make([]Outgoing, 0, len(g.players))
+	for _, to := range g.players {
+		if !to.connected {
+			continue
+		}
+		others := make([]protocol.OtherIdentity, 0, len(g.players)-1)
+		for _, p := range g.players {
+			if p == to || p.identity == "" {
+				continue
+			}
+			others = append(others, protocol.OtherIdentity{PlayerID: p.id, Name: p.name, Identity: p.identity})
+		}
+		out = append(out, Outgoing{To: to.id, Msg: protocol.NewGameStarted(protocol.GameStartedData{
+			Players: roster,
+			Others:  others,
+			Turn:    first,
+		})})
+	}
+	return out
 }
 
 // Done reports whether the game has ended. A new game may then be started
