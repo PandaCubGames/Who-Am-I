@@ -4,7 +4,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 1. Protocol
 
-- [ ] 1.1 Add the room message types and payload structs to `internal/protocol/messages.go` (client: `create_room`, `join_room`, `find_rooms`; server: `room_joined`, `room_update`, `rooms`) and the new error codes (`room_not_found`, `bad_password`, `name_taken`, `already_in_room`) to `protocol.go`. New tests in a new `internal/protocol/room_messages_test.go`: each server message encodes to the v1 envelope with the documented fields; each client payload decodes; empty, missing and overlong fields (name 50, player name 30, password 100 code points, trimmed) are rejected with `bad_message`; no encoded message carries a password field.
+- [x] 1.1 Add the room message types and payload structs to `internal/protocol/messages.go` (client: `create_room`, `join_room`, `find_rooms`; server: `room_joined`, `room_update`, `rooms`) and the new error codes (`room_not_found`, `bad_password`, `name_taken`, `already_in_room`) to `protocol.go`. New tests in a new `internal/protocol/room_messages_test.go`: each server message encodes to the v1 envelope with the documented fields; each client payload decodes; empty, missing and overlong fields (name 50, player name 30, password 100 code points, trimmed) are rejected with `bad_message`; no encoded message carries a password field.
 
 ## 2. Rooms (`internal/room`)
 
