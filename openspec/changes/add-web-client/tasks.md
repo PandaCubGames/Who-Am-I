@@ -4,7 +4,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 1. The rule
 
-- [ ] 1.1 Amend AGENTS.md §0 to carve out one bundled reference client (the `web/` page) from "clients live in their own repositories", and update README.md and CONTRIBUTING.md in the same commit so the three never contradict (AGENTS.md's own consistency rule). No code.
+- [x] 1.1 Amend AGENTS.md §0 to carve out one bundled reference client (the `web/` page) from "clients live in their own repositories", and update README.md and CONTRIBUTING.md in the same commit so the three never contradict (AGENTS.md's own consistency rule). No code.
 
 ## 2. Serving the page
 

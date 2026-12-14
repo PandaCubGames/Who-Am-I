@@ -2,7 +2,7 @@
 
 **A network server for the "Who Am I?" party game.**
 
-`Who-Am-I` is a game server, written in Go, for playing "Who Am I?" over the network: each player is assigned a secret identity that everyone can see except themselves, and takes turns asking yes/no questions to work out who they are. Clients connect over WebSocket, so browsers, mobile apps and desktop clients can all play together.
+`Who-Am-I` is a game server, written in Go, for playing "Who Am I?" over the network: each player is assigned a secret identity that everyone can see except themselves, and takes turns asking yes/no questions to work out who they are. Clients connect over WebSocket, so browsers, mobile apps and desktop clients can all play together. Richer clients live in their own repositories; this one bundles exactly one reference client, a static web page in `web/` embedded into the server binary and served at `/`.
 
 > **Status: early development.** The server runs and speaks protocol v1 on `/ws`; rooms with a lobby work, and a full game can be played: identities, turns, questions, votes and guesses.
 

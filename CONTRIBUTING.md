@@ -142,7 +142,7 @@ Agents may create an annotated, signed release tag only after the owner explicit
 
 ## Code guidelines
 
-- **Server only:** this repository renders nothing. Clients live in their own repositories and talk to the server over WebSocket with JSON messages.
+- **Server only, with one exception:** clients live in their own repositories and talk to the server over WebSocket with JSON messages. The one exception is the bundled reference client in `web/`: a single static page (plain HTML, CSS and vanilla JavaScript, no build step), embedded with `go:embed` and served at `/`. It stays a thin consumer of the protocol; richer clients still get their own repositories.
 - **Server-authoritative:** all game state lives on the server. Clients send intents; the server validates and broadcasts. A client must never learn its own player's identity before the game reveals it.
 - **Protocol discipline:** the message protocol is versioned and evolves through OpenSpec changes, not ad hoc edits.
 - **Single executable:** any bundled game content is embedded with `go:embed`. Don't add runtime file dependencies, databases or external services.
