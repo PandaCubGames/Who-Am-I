@@ -26,6 +26,12 @@ const (
 	CodeBadPassword         ErrorCode = "bad_password"
 	CodeNameTaken           ErrorCode = "name_taken"
 	CodeAlreadyInRoom       ErrorCode = "already_in_room"
+	CodeNotHost             ErrorCode = "not_host"
+	CodeTooFewPlayers       ErrorCode = "too_few_players"
+	CodeGameInProgress      ErrorCode = "game_in_progress"
+	CodeNotYourTurn         ErrorCode = "not_your_turn"
+	CodeBadVote             ErrorCode = "bad_vote"
+	CodeNoGame              ErrorCode = "no_game"
 )
 
 // Message is the envelope every message uses: a protocol version, a type

@@ -4,7 +4,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 1. Protocol
 
-- [ ] 1.1 Add the game message types and payload structs to `internal/protocol/messages.go` (client: `start_game`, `pick_identity`, `ask`, `vote`, `guess`; server: `pick_for`, `game_started`, `question_asked`, `votes`, `guess_made`, `guess_result`, `turn`, `game_ended`) and the new error codes (`not_host`, `too_few_players`, `game_in_progress`, `not_your_turn`, `bad_vote`, `no_game`) to `protocol.go`. New tests in a new `internal/protocol/game_messages_test.go`: each server message encodes to the v1 envelope with the documented fields; each client payload decodes, and missing or overlong fields are rejected with `bad_message`; `vote` with both or neither of `question_id`/`guess_id` is rejected.
+- [x] 1.1 Add the game message types and payload structs to `internal/protocol/messages.go` (client: `start_game`, `pick_identity`, `ask`, `vote`, `guess`; server: `pick_for`, `game_started`, `question_asked`, `votes`, `guess_made`, `guess_result`, `turn`, `game_ended`) and the new error codes (`not_host`, `too_few_players`, `game_in_progress`, `not_your_turn`, `bad_vote`, `no_game`) to `protocol.go`. New tests in a new `internal/protocol/game_messages_test.go`: each server message encodes to the v1 envelope with the documented fields; each client payload decodes, and missing or overlong fields are rejected with `bad_message`; `vote` with both or neither of `question_id`/`guess_id` is rejected.
 
 ## 2. Game rules (`internal/game`)
 
