@@ -27,6 +27,16 @@ The server bundles a reference web client. Run the server and open its address i
   - Windows (x86_64)
 - **No external services:** no database, no message broker — run the binary and play.
 
+## Run with Docker
+
+Every commit on `main` is published as a Docker image (for x86_64 and arm64):
+
+```sh
+docker run -p 8080:8080 ghcr.io/pandacubgames/who-am-i:latest
+```
+
+The server then listens on port 8080 (`/ws` and `/healthz`). Every image is also tagged with the commit it was built from, so a specific build is `ghcr.io/pandacubgames/who-am-i:<commit sha>`.
+
 ## Building from source
 
 You need [Go](https://go.dev/dl/) at the version in `go.mod` or newer.

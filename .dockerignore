@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 PandaCubGames
+# Keep the build context to what the Go build reads.
+.git
+.github
+.claude
+.codex
+.agents
+openspec
+docs
+*.md

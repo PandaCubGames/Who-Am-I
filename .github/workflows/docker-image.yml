@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 PandaCubGames
+
+# Builds the server's Docker image on every push to main, smoke-tests it,
+# and publishes it to GitHub's container registry as
+# ghcr.io/pandacubgames/who-am-i:latest and :<commit sha>, for
+# linux/amd64 and linux/arm64 (cross-compiled by the Dockerfile — no
+# emulation). Auth is the job's own GITHUB_TOKEN; no extra secret. After
+# the first push the owner makes the package public once, in the
+# package's settings.
+name: Docker image
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+# One build per latest commit: a newer push cancels a build still running.
+concurrency:
+  group: docker-image
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Build, smoke-test and push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the amd64 image and smoke-test /healthz
+        run: |
+          docker build -t whoami:smoke .
+          docker run -d --name smoke -p 127.0.0.1:8080:8080 whoami:smoke
+          ok=""
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/healthz; then ok=yes; break; fi
+            sleep 1
+          done
+          docker logs smoke
+          docker rm -f smoke
+          test -n "$ok"
+
+      - name: Log in to ghcr.io with the job's token
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build both architectures and push
+        run: |
+          docker buildx create --use
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            -t ghcr.io/pandacubgames/who-am-i:latest \
+            -t "ghcr.io/pandacubgames/who-am-i:$GITHUB_SHA" \
+            --push .
