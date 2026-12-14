@@ -62,7 +62,7 @@ The server SHALL NOT send a player their own identity, in any message, until tha
 - **THEN** each player's `game_started` lists the identities of all other players and contains no entry, field or value carrying their own identity
 
 #### Scenario: Nothing leaks during play
-- **WHEN** four simulated clients play a whole game
+- **WHEN** eight simulated clients play a whole game
 - **THEN** no message any client receives before its own right guess contains that client's identity
 
 ### Requirement: Turns in seat order

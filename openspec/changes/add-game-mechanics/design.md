@@ -20,7 +20,7 @@ The owner's disconnect rules (issue #5 comment of 2026-12-12, restated in the pr
 ## Goals / Non-Goals
 
 **Goals**
-- Four simulated clients can play the mockup's flow (#8) over `/ws`: start, pick identities, ask, vote, guess, change turns, until the game ends.
+- Eight simulated clients can play the mockup's flow (#8) over `/ws`: start, pick identities, ask, vote, guess, change turns, until the game ends.
 - Each player's history (questions with tallies, guesses with results) can be rebuilt from `question_asked`, `votes`, `guess_made` and `guess_result`.
 - Game rules live in one package that has no I/O and no knowledge of WebSockets, so they are tested directly.
 

@@ -17,7 +17,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 ## 3. Server wiring
 
 - [ ] 3.1 Route game messages in `internal/server` from a connection to its room's game (rooms from #5), deliver the returned messages to one player or the whole room, reply `no_game` outside a game, and call `Leave` when a connection closes. Tests through `net/http/httptest`: `ask` without a game gets `no_game` and stays connected; a client that only knows `hello` and `error` still gets `hello` first and `unknown_type` for unknown types; a disconnect mid-game sends `player_left` to the others.
-- [ ] 3.2 Add the end-to-end test from the issue's "done when": four simulated clients over `httptest` play start, pick, ask, vote, guess and change turns until `game_ended`, each client rebuilds every player's history from the messages, and a helper checks that no client receives its own identity before its right guess.
+- [ ] 3.2 Add the end-to-end test from the issue's "done when": eight simulated clients over `httptest` play start, pick, ask, vote, guess and change turns until `game_ended`, each client rebuilds every player's history from the messages, and a helper checks that no client receives its own identity before its right guess.
 
 ## 4. Documentation
 
