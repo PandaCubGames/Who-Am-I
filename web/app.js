@@ -17,6 +17,9 @@ const state = {
   room: null,     // the latest room_joined/room_update payload
   pending: "",    // which form awaits the server's answer: "create" | "join"
   game: null,     // the running game: players, identities, whose turn
+  everConnected: false, // whether a hello ever arrived on this connection
+  history: {},    // per-player history, rebuilt from the message stream
+  openQuestions: {}, // question_id -> its history entry, until votes land
 };
 
 const $ = (id) => document.getElementById(id);
@@ -56,6 +59,7 @@ function sendMsg(type, data) {
 // Unknown types are ignored, mirroring the server's unknown_type tolerance.
 const handlers = {
   hello(d) {
+    state.everConnected = true;
     setChip("connected", "connected · v" + d.protocol);
     show("lobby");
   },
@@ -95,6 +99,9 @@ const handlers = {
   game_started(d) {
     const identities = {};
     for (const o of d.others) identities[o.player_id] = o.identity;
+    state.history = {};
+    state.openQuestions = {};
+    $("history").hidden = true;
     state.game = {
       players: d.players,
       identities,
@@ -120,6 +127,9 @@ const handlers = {
   question_asked(d) {
     $("table-center").textContent = nameOf(d.asker) + " asks: “" + d.text + "”";
     $("turn-controls").hidden = true;
+    const entry = { kind: "question", text: d.text, tally: null };
+    state.openQuestions[d.question_id] = entry;
+    historyOf(d.asker).push(entry);
     if (d.asker !== state.playerID) {
       renderVoteButtons({ question_id: d.question_id }, ["yes", "no", "not_sure"]);
     }
@@ -129,11 +139,17 @@ const handlers = {
     $("vote-controls").hidden = true;
     $("table-center").textContent = nameOf(d.asker) + "’s question: " +
       d.tally.yes + " yes · " + d.tally.no + " no · " + d.tally.not_sure + " not sure";
+    const entry = state.openQuestions[d.question_id];
+    if (entry) {
+      entry.tally = d.tally;
+      delete state.openQuestions[d.question_id];
+    }
   },
 
   guess_made(d) {
     $("table-center").textContent = nameOf(d.player_id) + " guesses they are “" + d.guess + "”";
     $("turn-controls").hidden = true;
+    historyOf(d.player_id).push({ kind: "guess", guess: d.guess, correct: null });
     if (d.player_id !== state.playerID) {
       renderVoteButtons({ guess_id: d.guess_id }, ["yes", "no"]);
     }
@@ -141,6 +157,11 @@ const handlers = {
 
   guess_result(d) {
     $("vote-controls").hidden = true;
+    const open = historyOf(d.player_id).findLast((e) => e.kind === "guess" && e.correct === null);
+    if (open) {
+      open.correct = d.correct;
+      open.tally = d.tally;
+    }
     const who = nameOf(d.player_id);
     const verdict = d.correct ? "right" : "wrong";
     $("table-center").textContent = who + "’s guess “" + d.guess + "” was " + verdict +
@@ -176,6 +197,12 @@ const handlers = {
     state.game = null;
   },
 };
+
+// historyOf returns one player's history list, creating it on first use.
+function historyOf(playerID) {
+  if (!state.history[playerID]) state.history[playerID] = [];
+  return state.history[playerID];
+}
 
 // nameOf resolves a player id to its name from the game roster or, before
 // a game runs, the room roster.
@@ -398,9 +425,39 @@ function renderVoteButtons(target, votes) {
   box.hidden = false;
 }
 
-// showHistory is filled in with the history panel; until then a card
-// click does nothing.
-let showHistory = () => {};
+// showHistory opens one player's history: their questions with the vote
+// tallies and their guesses with the results, rebuilt entirely from the
+// question_asked, votes, guess_made and guess_result messages seen in
+// this game.
+function showHistory(playerID) {
+  $("history-title").textContent = nameOf(playerID) + "’s questions and guesses";
+  const ul = $("history-list");
+  ul.textContent = "";
+  const entries = state.history[playerID] || [];
+  if (!entries.length) {
+    const li = document.createElement("li");
+    li.textContent = "Nothing yet.";
+    ul.appendChild(li);
+  }
+  for (const e of entries) {
+    const li = document.createElement("li");
+    if (e.kind === "question") {
+      li.textContent = "“" + e.text + "” — " + (e.tally
+        ? e.tally.yes + " yes · " + e.tally.no + " no · " + e.tally.not_sure + " not sure"
+        : "votes still open");
+    } else {
+      li.textContent = "Guessed “" + e.guess + "” — " + (e.correct === null
+        ? "votes still open"
+        : e.correct ? "right" : "wrong");
+    }
+    ul.appendChild(li);
+  }
+  $("history").hidden = false;
+}
+
+$("history-close").addEventListener("click", () => {
+  $("history").hidden = true;
+});
 
 $("pick-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
@@ -435,21 +492,73 @@ $("guess-form").addEventListener("submit", (ev) => {
 
 // --- Connection ---------------------------------------------------------
 
+// connect opens the WebSocket. A connection that closes after it ever
+// said hello shows the disconnected screen: the seat does not survive a
+// drop (no server-side reconnect yet), so the page only offers a reload.
+// A connection that never got that far falls back to asking for a server
+// address — that is the Pages copy's normal path.
 function connect(url) {
   setChip("connecting", "connecting…");
+  state.everConnected = false;
   const ws = new WebSocket(url);
   state.ws = ws;
   ws.addEventListener("message", handleMessage);
   ws.addEventListener("close", () => {
     setChip("disconnected", "disconnected");
-    show("disconnected");
+    if (state.everConnected) {
+      show("disconnected");
+    } else {
+      show("server-picker");
+    }
   });
 }
 
+// wsURL turns what the player typed into the address to dial: a ws:// or
+// wss:// URL is used as given, http(s):// swaps the scheme, and a bare
+// host gets wss:// — or ws:// for plain-HTTP localhost-style hosts — and
+// the /ws path.
+function wsURL(input) {
+  if (/^wss?:\/\//.test(input)) return input;
+  if (/^https?:\/\//.test(input)) {
+    const u = new URL(input);
+    u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
+    if (u.pathname === "/") u.pathname = "/ws";
+    return u.href;
+  }
+  const host = input.replace(/\/+$/, "");
+  const plain = /^(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(host);
+  return (plain ? "ws://" : "wss://") + host + "/ws";
+}
+
+$("server-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const input = $("server-address").value.trim();
+  if (!input) {
+    fieldError("server-error", "Enter the server's address.");
+    return;
+  }
+  fieldError("server-error", "");
+  let url;
+  try {
+    url = wsURL(input);
+    new URL(url); // reject input no WebSocket could dial
+  } catch {
+    fieldError("server-error", "That does not look like a server address.");
+    return;
+  }
+  localStorage.setItem("whoami-server", input);
+  connect(url);
+});
+
 $("reload-button").addEventListener("click", () => location.reload());
 
-// Served by the game server itself: connect to /ws on our own origin.
-// (The Pages copy, served from elsewhere, asks for an address instead —
-// that screen arrives with the connection task.)
-const wsScheme = location.protocol === "https:" ? "wss:" : "ws:";
-connect(wsScheme + "//" + location.host + "/ws");
+// Served by the game server itself, the page connects to /ws on its own
+// origin. Served from anywhere else (GitHub Pages, a local file), it asks
+// for a server address and remembers the last one.
+$("server-address").value = localStorage.getItem("whoami-server") || "";
+if (location.protocol === "http:" || location.protocol === "https:") {
+  const wsScheme = location.protocol === "https:" ? "wss:" : "ws:";
+  connect(wsScheme + "//" + location.host + "/ws");
+} else {
+  show("server-picker");
+}
