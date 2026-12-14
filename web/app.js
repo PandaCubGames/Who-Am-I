@@ -16,6 +16,7 @@ const state = {
   playerID: "",   // our seat, from room_joined
   room: null,     // the latest room_joined/room_update payload
   pending: "",    // which form awaits the server's answer: "create" | "join"
+  game: null,     // the running game: players, identities, whose turn
 };
 
 const $ = (id) => document.getElementById(id);
@@ -39,7 +40,7 @@ function fieldError(id, text) {
 }
 
 function clearErrors() {
-  for (const id of ["create-error", "join-error", "name-error", "start-error"]) {
+  for (const id of ["create-error", "join-error", "name-error", "start-error", "pick-error", "turn-error"]) {
     fieldError(id, "");
   }
 }
@@ -80,7 +81,110 @@ const handlers = {
   error(d) {
     routeError(d.code, d.message);
   },
+
+  // --- Game messages ---
+
+  pick_for(d) {
+    show("game");
+    $("game-room-name").textContent = state.room ? state.room.name : "";
+    $("pick-label").textContent = "Pick an identity for " + nameOf(d.player_id) + " — an identity everyone knows:";
+    $("pick-panel").hidden = false;
+    $("table-center").textContent = "Everyone is picking identities…";
+  },
+
+  game_started(d) {
+    const identities = {};
+    for (const o of d.others) identities[o.player_id] = o.identity;
+    state.game = {
+      players: d.players,
+      identities,
+      turn: d.turn,
+      ownIdentity: "",
+      done: {},
+    };
+    $("pick-panel").hidden = true;
+    $("game-over").hidden = true;
+    $("table-center").textContent = "The game is on. " + nameOf(d.turn) + " goes first.";
+    show("game");
+    renderCards();
+    renderTurn();
+  },
+
+  turn(d) {
+    if (!state.game) return;
+    state.game.turn = d.player_id;
+    renderCards();
+    renderTurn();
+  },
+
+  question_asked(d) {
+    $("table-center").textContent = nameOf(d.asker) + " asks: “" + d.text + "”";
+    $("turn-controls").hidden = true;
+    if (d.asker !== state.playerID) {
+      renderVoteButtons({ question_id: d.question_id }, ["yes", "no", "not_sure"]);
+    }
+  },
+
+  votes(d) {
+    $("vote-controls").hidden = true;
+    $("table-center").textContent = nameOf(d.asker) + "’s question: " +
+      d.tally.yes + " yes · " + d.tally.no + " no · " + d.tally.not_sure + " not sure";
+  },
+
+  guess_made(d) {
+    $("table-center").textContent = nameOf(d.player_id) + " guesses they are “" + d.guess + "”";
+    $("turn-controls").hidden = true;
+    if (d.player_id !== state.playerID) {
+      renderVoteButtons({ guess_id: d.guess_id }, ["yes", "no"]);
+    }
+  },
+
+  guess_result(d) {
+    $("vote-controls").hidden = true;
+    const who = nameOf(d.player_id);
+    const verdict = d.correct ? "right" : "wrong";
+    $("table-center").textContent = who + "’s guess “" + d.guess + "” was " + verdict +
+      " (" + d.tally.yes + " yes · " + d.tally.no + " no)";
+    if (state.game && d.correct) {
+      state.game.done[d.player_id] = true;
+      if (d.player_id === state.playerID && d.identity) {
+        state.game.ownIdentity = d.identity;
+      }
+      renderCards();
+    }
+  },
+
+  game_ended(d) {
+    const over = $("game-over");
+    over.hidden = false;
+    if (d.reason === "player_left") {
+      over.textContent = "The game ended because " + nameOf(d.player_id) + " left.";
+    } else {
+      over.textContent = "The game is over — everyone has guessed who they are!";
+    }
+    const back = document.createElement("button");
+    back.type = "button";
+    back.textContent = "Back to the room";
+    back.addEventListener("click", () => {
+      renderWaitingRoom();
+      show("waiting");
+    });
+    over.appendChild(back);
+    $("turn-controls").hidden = true;
+    $("vote-controls").hidden = true;
+    $("pick-panel").hidden = true;
+    state.game = null;
+  },
 };
+
+// nameOf resolves a player id to its name from the game roster or, before
+// a game runs, the room roster.
+function nameOf(playerID) {
+  const fromGame = state.game && state.game.players.find((p) => p.player_id === playerID);
+  if (fromGame) return fromGame.name;
+  const fromRoom = state.room && state.room.players.find((p) => p.player_id === playerID);
+  return fromRoom ? fromRoom.name : playerID;
+}
 
 function handleMessage(ev) {
   let msg;
@@ -110,7 +214,16 @@ function routeError(code, message) {
     case "game_in_progress":
       fieldError("start-error", text);
       break;
+    case "not_your_turn":
+    case "bad_vote":
+    case "no_game":
+      fieldError("turn-error", text);
+      break;
     default:
+      if (!$("game").hidden) {
+        fieldError($("pick-panel").hidden ? "turn-error" : "pick-error", text);
+        break;
+      }
       if (state.pending === "create") fieldError("create-error", text);
       else if (state.pending === "join") fieldError("join-error", text);
       else fieldError("name-error", text);
@@ -224,6 +337,100 @@ function renderWaitingRoom() {
 $("start-button").addEventListener("click", () => {
   fieldError("start-error", "");
   sendMsg("start_game", {});
+});
+
+// --- Game table ---------------------------------------------------------
+
+// renderCards draws one card per player in seat order: everyone else's
+// identity as the server sent it, the own card as "?" — the server never
+// sent our identity, so there is nothing to leak.
+function renderCards() {
+  const g = state.game;
+  if (!g) return;
+  const ul = $("cards");
+  ul.textContent = "";
+  for (const p of g.players) {
+    const li = document.createElement("li");
+    const identity = document.createElement("span");
+    identity.className = "identity";
+    if (p.player_id === state.playerID) {
+      identity.textContent = g.ownIdentity || "?";
+    } else {
+      identity.textContent = g.identities[p.player_id] || "?";
+    }
+    const who = document.createElement("span");
+    who.className = "who";
+    who.textContent = p.name + (p.player_id === state.playerID ? " (you)" : "");
+    li.append(identity, who);
+    if (p.player_id === g.turn) li.classList.add("turn");
+    if (g.done[p.player_id]) li.classList.add("done");
+    li.addEventListener("click", () => showHistory(p.player_id));
+    ul.appendChild(li);
+  }
+}
+
+// renderTurn shows the ask-and-guess controls only on the own turn.
+function renderTurn() {
+  const g = state.game;
+  if (!g) return;
+  $("turn-controls").hidden = g.turn !== state.playerID;
+  if (g.turn === state.playerID) {
+    $("table-center").textContent = "Your turn: ask a yes/no question, or guess who you are.";
+  }
+}
+
+// renderVoteButtons offers one button per allowed vote on the open
+// question or guess; the chosen vote is sent once and the buttons close.
+function renderVoteButtons(target, votes) {
+  const box = $("vote-controls");
+  box.textContent = "";
+  const labels = { yes: "Yes", no: "No", not_sure: "Not sure" };
+  for (const v of votes) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = labels[v];
+    btn.addEventListener("click", () => {
+      sendMsg("vote", { ...target, vote: v });
+      box.hidden = true;
+    });
+    box.appendChild(btn);
+  }
+  box.hidden = false;
+}
+
+// showHistory is filled in with the history panel; until then a card
+// click does nothing.
+let showHistory = () => {};
+
+$("pick-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  fieldError("pick-error", "");
+  const identity = $("pick-text").value.trim();
+  if (!identity) {
+    fieldError("pick-error", "Pick something — an identity everyone knows.");
+    return;
+  }
+  sendMsg("pick_identity", { identity });
+  $("pick-text").value = "";
+  $("table-center").textContent = "Waiting for the others to pick…";
+});
+
+$("ask-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  fieldError("turn-error", "");
+  const text = $("ask-text").value.trim();
+  if (!text) return;
+  sendMsg("ask", { text });
+  $("ask-text").value = "";
+});
+
+$("guess-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  fieldError("turn-error", "");
+  const name = $("guess-text").value.trim();
+  if (!name) return;
+  sendMsg("guess", { name });
+  $("guess-text").value = "";
 });
 
 // --- Connection ---------------------------------------------------------
