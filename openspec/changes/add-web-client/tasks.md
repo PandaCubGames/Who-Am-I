@@ -18,7 +18,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 4. Hosting
 
-- [ ] 4.1 Add `.github/workflows/pages.yml`: deploy `web/` to GitHub Pages on push to `main` (paths-filtered), SHA-pinned first-party actions, `permissions: pages: write, id-token: write, contents: read`, concurrency group `pages`. Verify `check-yaml` and the §8 checklist; note the owner's one-time Pages enablement in the follow-ups.
+- [x] 4.1 Add `.github/workflows/pages.yml`: deploy `web/` to GitHub Pages on push to `main` (paths-filtered), SHA-pinned first-party actions, `permissions: pages: write, id-token: write, contents: read`, concurrency group `pages`. Verify `check-yaml` and the §8 checklist; note the owner's one-time Pages enablement in the follow-ups.
 
 ## 5. Documentation
 
