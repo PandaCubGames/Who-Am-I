@@ -19,6 +19,7 @@ import (
 	"github.com/PandaCubGames/Who-Am-I/internal/game"
 	"github.com/PandaCubGames/Who-Am-I/internal/protocol"
 	"github.com/PandaCubGames/Who-Am-I/internal/room"
+	"github.com/PandaCubGames/Who-Am-I/web"
 	"github.com/coder/websocket"
 )
 
@@ -88,6 +89,9 @@ func New(addr string) *Server {
 	}
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.HandleFunc("/ws", s.handleWS)
+	// The bundled reference client. net/http routing prefers the more
+	// specific patterns above, so /ws and /healthz keep their routes.
+	s.mux.Handle("/", http.FileServerFS(web.Files))
 	return s
 }
 

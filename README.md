@@ -2,9 +2,13 @@
 
 **A network server for the "Who Am I?" party game.**
 
-`Who-Am-I` is a game server, written in Go, for playing "Who Am I?" over the network: each player is assigned a secret identity that everyone can see except themselves, and takes turns asking yes/no questions to work out who they are. Clients connect over WebSocket, so browsers, mobile apps and desktop clients can all play together.
+`Who-Am-I` is a game server, written in Go, for playing "Who Am I?" over the network: each player is assigned a secret identity that everyone can see except themselves, and takes turns asking yes/no questions to work out who they are. Clients connect over WebSocket, so browsers, mobile apps and desktop clients can all play together. Richer clients live in their own repositories; this one bundles exactly one reference client, a static web page in `web/` embedded into the server binary and served at `/`.
 
-> **Status: early development.** The server runs and speaks protocol v1 on `/ws`; rooms with a lobby work, and a full game can be played: identities, turns, questions, votes and guesses.
+> **Status: early development.** The server runs and speaks protocol v1 on `/ws`; rooms with a lobby work, and a full game can be played: identities, turns, questions, votes and guesses — from any browser, with the bundled web client.
+
+## Play in the browser
+
+The server bundles a reference web client. Run the server and open its address in a browser — `http://localhost:8080/` by default — to create a room, share its 4-letter code, and play. The same page is published on GitHub Pages at <https://pandacubgames.github.io/Who-Am-I/>; served from there it asks for your server's address (connecting with `wss://`, or `ws://` for localhost) and remembers it. A link can carry the address for you: `https://pandacubgames.github.io/Who-Am-I/?server=192.168.0.5:8080` connects straight to that server, so you can send one ready-to-play link per host. If your connection drops, reload to rejoin with a new seat — seats don't survive a drop yet.
 
 ## What works today
 
@@ -12,6 +16,7 @@
 - Every message is a versioned JSON envelope: `{"v": 1, "type": "...", "data": {...}}`. On connect the server sends `hello` with the protocol and server versions; invalid messages get an `error` reply without dropping the connection.
 - Any WebSocket client can connect, from any origin — a browser, a terminal app, or anything else.
 - **Rooms and a lobby:** `create_room` makes a room with a server-generated 4-letter code and an optional password, `find_rooms` finds it by code or name, and `join_room` seats you in it. Everyone in the room sees the roster in join order and who the host is; the creator hosts, and when the host leaves, the longest-seated player takes over. A player who disconnects in the lobby is removed, and a room that sits with no members for two hours is cleaned up.
+- **The bundled web client:** the server serves a static page at `/` — lobby, waiting room, the game table with every card but your own, voting, asking and guessing, per-player history and a connection chip. No build step: `web/` is plain HTML, CSS and vanilla JavaScript, embedded into the binary with `go:embed`.
 - **The game itself:** the host sends `start_game`; each player is secretly given one other player to pick an identity for (`pick_for`/`pick_identity`), and nobody ever sees their own. Players then take turns in seat order: `ask` a yes/no question that everyone else answers with `vote` (`yes`, `no` or `not_sure`), or `guess` who they are — the others vote `yes`/`no`, and more than half of the votes cast must say yes (a tie is a no). A right guess reveals your identity to you alone, and the game ends when every connected player has guessed right. A player who disconnects mid-game is skipped until the game ends; a player who disconnects in the lobby is removed.
 
 ## Planned features

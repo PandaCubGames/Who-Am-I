@@ -46,7 +46,7 @@ The same rules, skills and roles are available to every supported agent:
 
 - **What:** a network server for playing **"Who Am I?"** — the party game where each player is assigned a secret identity that everyone can see except themselves, and takes turns asking yes/no questions to work out who they are.
 - **Language:** Go (stable toolchain, Go modules). Minimum version in `go.mod`.
-- **Server only:** this repository is the game server. It has no GUI and renders nothing; clients (web, mobile, desktop, TUI) live in their own repositories and talk to it over the network.
+- **Server only, with one exception:** this repository is the game server. It has no GUI and renders nothing itself; clients (web, mobile, desktop, TUI) live in their own repositories and talk to it over the network. The one exception is the bundled reference client: a single static web page in `web/` (plain HTML, CSS and vanilla JavaScript, no build step, no dependencies), embedded into the binary with `go:embed` and served at `/`, so every server can be played from a browser. It is a thin consumer of the protocol and never gets game logic of its own; any richer client still belongs in its own repository.
 - **Protocol: WebSocket.** Clients connect over WebSocket and exchange JSON messages, so browsers, mobile apps and desktop clients can all connect the same way.
   - The message protocol is versioned. A breaking protocol change is a breaking change of the project (see §4).
   - The exact message schema is defined and evolved through OpenSpec changes, not ad hoc.
@@ -239,6 +239,9 @@ Workflows live in `.github/workflows/`.
 - **`pr-issue-labels.yml`** gives every pull request the labels of the issues it closes (`Closes #<n>`), so a PR carries the same type label as its issue.
   - The triage-status labels `needs-info` and `spec-ready` aren't copied, and labels are only added, never removed.
   - It runs on `pull_request`, because GitHub blocks `pull_request_target` by default in public repositories. So it labels PRs from branches in this repository and skips fork PRs, whose token is read-only. It never checks out or runs the PR's code; it only reads labels through the GitHub API.
+- **`pages.yml`** deploys the bundled web client (`web/`, see §0's reference-client exception) to GitHub Pages on every push to `main` that touches it: the page is uploaded with `actions/upload-pages-artifact` and deployed with `actions/deploy-pages`, both first-party and SHA-pinned, with minimal permissions (`contents: read`, `pages: write`, `id-token: write`) and one deploy at a time (concurrency group `pages`).
+  - The owner enables Pages once: Settings → Pages → Source: GitHub Actions. Until then the deploy job fails harmlessly.
+  - The Pages copy of the page asks for a server address and connects with `wss://`; the same files are embedded into the server binary and served at `/`.
 - Small, focused commits with messages that explain *why*, not just *what*.
 - **Author identity:** all commits use the GitHub noreply address, `PandaCubGames <38363869+PandaCubGames@users.noreply.github.com>`, set in the repo's local git config. Never commit with a personal email.
 - **Signed commits:** every commit and tag is signed with an SSH signing key registered on GitHub, so it shows as **Verified**.
