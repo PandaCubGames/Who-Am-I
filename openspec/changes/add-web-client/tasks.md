@@ -22,7 +22,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 5. Documentation
 
-- [ ] 5.1 Update README (play in the browser: the Pages URL and the server's own `/`), AGENTS.md §8 (the new workflow), CHANGELOG.md. Verify the three docs match the page's actual behavior; hooks pass.
+- [x] 5.1 Update README (play in the browser: the Pages URL and the server's own `/`), AGENTS.md §8 (the new workflow), CHANGELOG.md. Verify the three docs match the page's actual behavior; hooks pass.
 
 ## Workflow follow-up
 
