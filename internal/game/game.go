@@ -8,6 +8,7 @@
 package game
 
 import (
+	"fmt"
 	"math/rand"
 	"time"
 
@@ -77,6 +78,27 @@ type Game struct {
 
 	// turn is the seat index of the player whose turn it is.
 	turn int
+	// round is the open question or guess being voted on; nil between
+	// actions.
+	round *voteRound
+	// seq numbers questions and guesses within the game.
+	seq int
+}
+
+type roundKind int
+
+const (
+	questionRound roundKind = iota
+	guessRound
+)
+
+// voteRound is one open question or guess and the votes on it so far.
+type voteRound struct {
+	kind  roundKind
+	id    string
+	actor string
+	text  string            // the question's text, or the guessed name
+	votes map[string]string // voter id -> yes, no or not_sure
 }
 
 // StartInRoom starts a game from a start_game message. current is the
@@ -203,6 +225,139 @@ func (g *Game) beginPlay() []Outgoing {
 		})})
 	}
 	return out
+}
+
+// Ask opens a question on the asker's turn and broadcasts question_asked.
+// Every other connected player then votes on it.
+func (g *Game) Ask(playerID, text string) ([]Outgoing, error) {
+	if err := g.turnAction(playerID); err != nil {
+		return nil, err
+	}
+	g.seq++
+	g.round = &voteRound{
+		kind:  questionRound,
+		id:    fmt.Sprintf("q%d", g.seq),
+		actor: playerID,
+		text:  text,
+		votes: make(map[string]string),
+	}
+	return []Outgoing{{Msg: protocol.NewQuestionAsked(protocol.QuestionAskedData{
+		QuestionID: g.round.id,
+		Asker:      playerID,
+		Text:       text,
+	})}}, nil
+}
+
+// turnAction checks that the game is playing, it is the player's turn and
+// no vote is open, the gate for ask and guess.
+func (g *Game) turnAction(playerID string) error {
+	if g.phase == ended {
+		return refuse(protocol.CodeNoGame, "the game has ended")
+	}
+	if g.phase != playing {
+		return refuse(protocol.CodeNotYourTurn, "the game is still picking identities")
+	}
+	if g.round != nil {
+		return refuse(protocol.CodeNotYourTurn, "votes are still open")
+	}
+	if g.players[g.turn].id != playerID {
+		return refuse(protocol.CodeNotYourTurn, "it is not your turn")
+	}
+	return nil
+}
+
+// Vote records a player's vote on the open question or guess. Once every
+// vote still needed is in, the round resolves.
+func (g *Game) Vote(playerID string, d protocol.VoteData) ([]Outgoing, error) {
+	if g.phase == ended {
+		return nil, refuse(protocol.CodeNoGame, "the game has ended")
+	}
+	r := g.round
+	if r == nil {
+		return nil, refuse(protocol.CodeBadVote, "no vote is open")
+	}
+	roundID := d.QuestionID
+	if r.kind == guessRound {
+		roundID = d.GuessID
+	}
+	if roundID != r.id {
+		return nil, refuse(protocol.CodeBadVote, "that vote is not open")
+	}
+	if playerID == r.actor {
+		return nil, refuse(protocol.CodeBadVote, "you cannot vote on your own")
+	}
+	if _, voted := r.votes[playerID]; voted {
+		return nil, refuse(protocol.CodeBadVote, "you already voted")
+	}
+	if r.kind == guessRound && d.Vote == protocol.VoteNotSure {
+		return nil, refuse(protocol.CodeBadVote, "a guess takes only yes or no")
+	}
+	r.votes[playerID] = d.Vote
+	if !g.roundComplete() {
+		return nil, nil
+	}
+	return g.resolveRound(), nil
+}
+
+// roundComplete reports whether every connected player other than the
+// actor has voted on the open round.
+func (g *Game) roundComplete() bool {
+	for _, p := range g.players {
+		if !p.connected || p.id == g.round.actor {
+			continue
+		}
+		if _, voted := g.round.votes[p.id]; !voted {
+			return false
+		}
+	}
+	return true
+}
+
+// resolveRound closes the open round: it broadcasts the tally and either
+// passes the turn or, for a right guess that was the last one needed, ends
+// the game.
+func (g *Game) resolveRound() []Outgoing {
+	r := g.round
+	g.round = nil
+	switch r.kind {
+	case questionRound:
+		var tally protocol.QuestionTally
+		for _, v := range r.votes {
+			switch v {
+			case protocol.VoteYes:
+				tally.Yes++
+			case protocol.VoteNo:
+				tally.No++
+			case protocol.VoteNotSure:
+				tally.NotSure++
+			}
+		}
+		outs := []Outgoing{{Msg: protocol.NewVotes(protocol.VotesData{
+			QuestionID: r.id,
+			Asker:      r.actor,
+			Tally:      tally,
+		})}}
+		return append(outs, g.passTurn()...)
+	default:
+		// Guesses arrive with the Guess intent in the next task; no guess
+		// round can be open yet.
+		return nil
+	}
+}
+
+// passTurn moves the turn to the next connected player in seat order who
+// has not guessed right and announces it. It returns nothing when nobody
+// is eligible.
+func (g *Game) passTurn() []Outgoing {
+	n := len(g.players)
+	for i := 1; i <= n; i++ {
+		p := g.players[(g.turn+i)%n]
+		if p.connected && !p.guessedRight {
+			g.turn = (g.turn + i) % n
+			return []Outgoing{{Msg: protocol.NewTurn(p.id)}}
+		}
+	}
+	return nil
 }
 
 // Done reports whether the game has ended. A new game may then be started
