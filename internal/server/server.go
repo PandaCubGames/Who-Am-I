@@ -14,6 +14,9 @@ import (
 	"sync"
 	"time"
 
+	"encoding/json"
+
+	"github.com/PandaCubGames/Who-Am-I/internal/game"
 	"github.com/PandaCubGames/Who-Am-I/internal/protocol"
 	"github.com/PandaCubGames/Who-Am-I/internal/room"
 	"github.com/coder/websocket"
@@ -52,6 +55,9 @@ type Server struct {
 	// change reaches everyone in the room. A disconnected seat has no
 	// entry.
 	members map[memberKey]*websocket.Conn
+	// games holds each room's game by room code, the running one or the
+	// last ended one. s.mu serializes all access to a game.
+	games map[string]*game.Game
 }
 
 // memberKey names one seat in one room.
@@ -78,6 +84,7 @@ func New(addr string) *Server {
 		conns:        make(map[*websocket.Conn]struct{}),
 		rooms:        room.NewRegistry(nil, nil),
 		members:      make(map[memberKey]*websocket.Conn),
+		games:        make(map[string]*game.Game),
 	}
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.HandleFunc("/ws", s.handleWS)
@@ -238,21 +245,43 @@ func (s *Server) serveConn(ctx context.Context, conn *websocket.Conn) {
 	}
 }
 
-// dropMember removes a closing connection's member from its room (a
-// lobby disconnect removes the player, the owner's rule) and tells the
-// survivors. A connection that never joined a room has nothing to do.
+// dropMember handles a closing connection's member. In the lobby the
+// player is removed from the room (the owner's rule). A player in a
+// running game keeps their seat, marked disconnected, and the game goes on
+// without them; their seat is cleared once that game ends. A connection
+// that never joined a room has nothing to do.
 func (s *Server) dropMember(sess *session) {
 	if sess.roomCode == "" {
 		return
 	}
+	code, playerID := sess.roomCode, sess.playerID
 	s.mu.Lock()
-	delete(s.members, memberKey{code: sess.roomCode, playerID: sess.playerID})
+	delete(s.members, memberKey{code: code, playerID: playerID})
+	g := s.games[code]
+	inGame := g != nil && !g.Done() && g.Has(playerID)
 	s.mu.Unlock()
-	state, ok := s.rooms.Leave(sess.roomCode, sess.playerID)
-	if !ok {
+
+	if !inGame {
+		state, ok := s.rooms.Leave(code, playerID)
+		if !ok {
+			return
+		}
+		s.broadcast(state, "")
 		return
 	}
-	s.broadcast(state, "")
+
+	state, ok := s.rooms.Disconnect(code, playerID)
+	if ok {
+		s.broadcast(state, "")
+	}
+	s.mu.Lock()
+	ds := s.collect(code, g, g.Disconnect(playerID))
+	done := g.Done()
+	s.mu.Unlock()
+	s.deliverGame(ds)
+	if done {
+		s.finishGame(code, g)
+	}
 }
 
 // broadcast sends a room_update with the given state to every connected
@@ -316,6 +345,10 @@ func (s *Server) handleMessage(ctx context.Context, sess *session, raw []byte) e
 		return s.handleJoinRoom(ctx, sess, m.Data)
 	case protocol.TypeFindRooms:
 		return s.handleFindRooms(ctx, sess, m.Data)
+	case protocol.TypeStartGame:
+		return s.handleStartGame(ctx, sess)
+	case protocol.TypePickIdentity, protocol.TypeAsk, protocol.TypeVote, protocol.TypeGuess:
+		return s.handleGameMessage(ctx, sess, m.Type, m.Data)
 	default:
 		return send(ctx, sess.conn, protocol.NewError(protocol.CodeUnknownType,
 			fmt.Sprintf("unknown message type %q", m.Type)))
@@ -372,6 +405,140 @@ func (s *Server) handleFindRooms(ctx context.Context, sess *session, data []byte
 	return send(ctx, sess.conn, protocol.NewRooms(s.rooms.Find(d.Query)))
 }
 
+// delivery is one game message resolved to the connection it goes to.
+type delivery struct {
+	conn *websocket.Conn
+	msg  protocol.Message
+}
+
+// collect resolves a game's outgoing messages to deliveries: one with a To
+// goes to that player, one without goes to every connected player in the
+// game. Callers hold s.mu; the sends happen after it is released.
+func (s *Server) collect(code string, g *game.Game, outs []game.Outgoing) []delivery {
+	var ds []delivery
+	for _, o := range outs {
+		ids := []string{o.To}
+		if o.To == "" {
+			ids = g.Recipients()
+		}
+		for _, id := range ids {
+			if conn, ok := s.members[memberKey{code: code, playerID: id}]; ok {
+				ds = append(ds, delivery{conn: conn, msg: o.Msg})
+			}
+		}
+	}
+	return ds
+}
+
+// deliverGame sends collected game messages. A member whose write fails is
+// dropped by its own read loop; the delivery moves on.
+func (s *Server) deliverGame(ds []delivery) {
+	for _, d := range ds {
+		send(context.Background(), d.conn, d.msg) //nolint:errcheck // best effort per member
+	}
+}
+
+// handleStartGame starts a game in the sender's room: the room's connected
+// members become the game's players.
+func (s *Server) handleStartGame(ctx context.Context, sess *session) error {
+	if sess.roomCode == "" {
+		return send(ctx, sess.conn, protocol.NewError(protocol.CodeNoGame, "you are not in a room"))
+	}
+	state, ok := s.rooms.State(sess.roomCode)
+	if !ok {
+		return send(ctx, sess.conn, protocol.NewError(protocol.CodeNoGame, "you are not in a room"))
+	}
+	members := make([]game.Member, len(state.Players))
+	for i, p := range state.Players {
+		members[i] = game.Member{ID: p.PlayerID, Name: p.Name, Connected: p.Connected}
+	}
+	s.mu.Lock()
+	g, outs, err := game.StartInRoom(s.games[sess.roomCode], sess.playerID, state.Host, members, nil)
+	var ds []delivery
+	if err == nil {
+		s.games[sess.roomCode] = g
+		ds = s.collect(sess.roomCode, g, outs)
+	}
+	s.mu.Unlock()
+	if err != nil {
+		return send(ctx, sess.conn, errorFor(err))
+	}
+	s.deliverGame(ds)
+	return nil
+}
+
+// handleGameMessage routes pick_identity, ask, vote and guess to the
+// sender's game. A sender who is not a player in a running game gets
+// no_game, whether they are outside any room, in a room with no game, or
+// joined the room while the game was running.
+func (s *Server) handleGameMessage(ctx context.Context, sess *session, typ string, data json.RawMessage) error {
+	s.mu.Lock()
+	g := s.games[sess.roomCode]
+	s.mu.Unlock()
+	if sess.roomCode == "" || g == nil || g.Done() || !g.Has(sess.playerID) {
+		return send(ctx, sess.conn, protocol.NewError(protocol.CodeNoGame, "you are not in a running game"))
+	}
+	var act func() ([]game.Outgoing, error)
+	switch typ {
+	case protocol.TypePickIdentity:
+		d, err := protocol.DecodePickIdentity(data)
+		if err != nil {
+			return send(ctx, sess.conn, errorFor(err))
+		}
+		act = func() ([]game.Outgoing, error) { return g.Pick(sess.playerID, d.Identity) }
+	case protocol.TypeAsk:
+		d, err := protocol.DecodeAsk(data)
+		if err != nil {
+			return send(ctx, sess.conn, errorFor(err))
+		}
+		act = func() ([]game.Outgoing, error) { return g.Ask(sess.playerID, d.Text) }
+	case protocol.TypeVote:
+		d, err := protocol.DecodeVote(data)
+		if err != nil {
+			return send(ctx, sess.conn, errorFor(err))
+		}
+		act = func() ([]game.Outgoing, error) { return g.Vote(sess.playerID, d) }
+	default: // protocol.TypeGuess
+		d, err := protocol.DecodeGuess(data)
+		if err != nil {
+			return send(ctx, sess.conn, errorFor(err))
+		}
+		act = func() ([]game.Outgoing, error) { return g.Guess(sess.playerID, d.Name) }
+	}
+	s.mu.Lock()
+	outs, gerr := act()
+	var ds []delivery
+	if gerr == nil {
+		ds = s.collect(sess.roomCode, g, outs)
+	}
+	done := g.Done()
+	s.mu.Unlock()
+	if gerr != nil {
+		return send(ctx, sess.conn, errorFor(gerr))
+	}
+	s.deliverGame(ds)
+	if done {
+		s.finishGame(sess.roomCode, g)
+	}
+	return nil
+}
+
+// finishGame clears the seats of players who disconnected during the game
+// that just ended: outside a running game a disconnected player is removed
+// from the room (the owner's lobby rule). The survivors see the roster.
+func (s *Server) finishGame(code string, g *game.Game) {
+	var state protocol.RoomUpdateData
+	removed := false
+	for _, id := range g.DisconnectedPlayers() {
+		if st, ok := s.rooms.Leave(code, id); ok {
+			state, removed = st, true
+		}
+	}
+	if removed {
+		s.broadcast(state, "")
+	}
+}
+
 // enterRoom records which seat a connection holds, for broadcasts and for
 // the disconnect when it closes.
 func (s *Server) enterRoom(sess *session, code, playerID string) {
@@ -382,11 +549,16 @@ func (s *Server) enterRoom(sess *session, code, playerID string) {
 	s.mu.Unlock()
 }
 
-// errorFor turns a decode or room error into the error message to send.
+// errorFor turns a decode, room or game error into the error message to
+// send.
 func errorFor(err error) protocol.Message {
 	var de *protocol.DecodeError
 	if errors.As(err, &de) {
 		return protocol.NewError(de.Code, de.Reason)
+	}
+	var re *game.RuleError
+	if errors.As(err, &re) {
+		return protocol.NewError(re.Code, re.Reason)
 	}
 	switch {
 	case errors.Is(err, room.ErrRoomNotFound):

@@ -544,6 +544,19 @@ func (g *Game) Has(playerID string) bool {
 	return ok
 }
 
+// DisconnectedPlayers lists the players who disconnected during the game,
+// so the server can clear their seats once it ends (a player outside a
+// running game is removed from the room, the owner's lobby rule).
+func (g *Game) DisconnectedPlayers() []string {
+	var ids []string
+	for _, p := range g.players {
+		if !p.connected {
+			ids = append(ids, p.id)
+		}
+	}
+	return ids
+}
+
 // Recipients lists the connected players, the audience of a broadcast
 // Outgoing (one with an empty To).
 func (g *Game) Recipients() []string {
