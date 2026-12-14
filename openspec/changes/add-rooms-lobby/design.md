@@ -4,9 +4,10 @@
 
 See `proposal.md` — Why. The server today accepts connections on `/ws`, speaks the v1 envelope and answers every message except malformed ones with `unknown_type` (`internal/server/server.go`, `handleMessage`). Constraints (AGENTS.md §0): server-authoritative state, in-memory only, new features must not need changes to unrelated features, and tests never bind well-known ports (§7).
 
-The owner's answers on issue #5 (comment of 2026-12-12):
+The owner's answers on issue #5 (comment of 2026-12-12) and in the project chat (2026-12-14):
 - There is no maximum number of players per room.
-- A player who disconnects stays in the room and shows to everyone as disconnected.
+- A player who disconnects while the room waits to start is removed from the room; a mid-game disconnect (the gameplay change's business) keeps the seat and is skipped.
+- When the host leaves, the longest-present player becomes host.
 - An empty room is removed after two hours.
 
 From the issue body and the mockup (#8): rooms are found by code or name, joined by a 4-letter code, a room can have an optional password, and the host starts the game. The gameplay change (`add-game-mechanics`, #4) consumes rooms through a small surface: members in seat order, player ids and names, the host, send to one member, send to all.
@@ -37,11 +38,11 @@ From the issue body and the mockup (#8): rooms are found by code or name, joined
 
 6. **Join by code only.** "Search for a room by its code or name and join it" (#5) splits into: find resolves names to codes, join takes the code (#8 joins by code). One join path keeps the errors simple; joining by an ambiguous name would need its own conflict answer.
 
-7. **The creator is the host; the host is always connected when possible.** When the host disconnects, the longest-seated connected member becomes host, announced by the next `room_update`; if nobody is connected the room keeps the old host and is empty (Decision 9). When the old host's seat is gone (never, until leaving lands) nothing else moves. Why: #8 says the host starts the game, so a room whose host dropped must not be stuck. The owner has not ruled on handover; flagged in Open Questions.
+7. **The creator is the host; a room with members always has a present host.** When the host leaves the lobby, the longest-seated remaining member becomes host (the owner's rule), announced by the next `room_update`; a room everyone left keeps no usable host, so the next joiner becomes host. Why: #8 says the host starts the game, so a room whose host dropped must not be stuck.
 
-8. **A disconnected member keeps the seat, marked `connected: false`** (the owner's answer). They stop receiving messages (their connection is gone) and, until the reconnect issue lands, cannot return — their name stays taken and their seat stays in order. The gameplay change decides for itself what a mid-game disconnect does (today: ends the game); rooms only record the flag and tell the room.
+8. **A member who disconnects in the lobby is removed** (the owner's rule of 2026-12-14, which replaces the earlier keep-the-seat answer): their seat disappears from the roster, their name is free again, and the survivors get `room_update`. The roster still carries `connected` per member for the gameplay change, where a mid-game disconnect keeps the seat and is skipped; in the lobby the flag is always true.
 
-9. **A room with no connected members is empty; empty rooms are removed after two hours.** The registry stamps the room when its last connected member drops and a sweep removes it two hours later; any reconnect-era return clears the stamp. The clock is injected so tests move time instead of sleeping. Two hours is the owner's number.
+9. **A room with no members is empty; empty rooms are removed after two hours.** The registry stamps the room when its last member leaves and a sweep removes it two hours later; a join clears the stamp. The clock is injected so tests move time instead of sleeping. Two hours is the owner's number.
 
 10. **One room per connection.** `create_room` and `join_room` from a connection that is already in a room get `already_in_room`; `find_rooms` works any time. A connection's room is the server's map from connection to member, taken under the registry lock.
 
@@ -62,7 +63,7 @@ All new messages use the v1 envelope (`v` = 1) and are new `type` values, so the
 
 ## Risks / Trade-offs
 
-- [A disconnected member blocks their name and seat forever, with no rejoin yet] → accepted: it is the owner's lobby rule, the empty-room sweep reclaims abandoned rooms, and the reconnect issue gives the seat a way back.
+- [A flaky connection in the lobby silently drops the player, who must rejoin by hand] → accepted: the owner's rule; nothing is lost before the game starts, and rejoining is one message.
 - [No cap on rooms or members: one client can create rooms in a loop] → accepted for a party server among friends; the two-hour sweep bounds the damage, and a cap is a one-line follow-up if it is ever abused.
 - [Full-roster broadcasts grow with room size] → rooms are party-sized; with no player cap a huge room means big messages, still far under the 64 KiB limit for hundreds of members.
 - [Host handover is my rule, not the owner's] → flagged below; changing it later only changes who `room_update` names as host.
@@ -73,5 +74,4 @@ Additive; nothing to migrate. Rollback is reverting the merge commit. Clients th
 
 ## Open Questions
 
-1. **Host handover** (Decision 7): when the host disconnects, the longest-seated connected member becomes host. Fine, or should the room wait for the host?
-2. **Room name search** (Decision 5): substring match, newest first, capped at 50 — good enough for the lobby screen?
+1. **Room name search** (Decision 5): substring match, newest first, capped at 50 — good enough for the lobby screen?

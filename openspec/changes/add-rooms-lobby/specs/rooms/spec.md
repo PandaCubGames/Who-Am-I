@@ -70,33 +70,37 @@ The server SHALL keep each room's members in seat order (join order) and SHALL s
 - **WHEN** a player joins room "ABCD" while room "EFGH" has members
 - **THEN** no member of "EFGH" receives any message
 
-### Requirement: Disconnected members keep their seat
-When a member's connection closes, the server SHALL keep the member in the room, mark them `connected: false`, and send the remaining members `room_update`. Their seat and name SHALL stay taken. Until reconnecting is specified in its own change, a disconnected member cannot return.
+### Requirement: A member who disconnects in the lobby is removed
+When a member's connection closes while the room waits to start, the server SHALL remove the member from the room and send the remaining members `room_update` (the owner's rule of 2026-12-14). Their seat is gone and their name is free again. In the lobby every listed member is `connected: true`; the flag exists for the game change, where a mid-game disconnect keeps the seat.
 
 #### Scenario: Disconnect in the lobby
 - **WHEN** a member of a three-player room disconnects
-- **THEN** the other two receive `room_update` still listing three players, with the dropped member marked `connected: false`
+- **THEN** the other two receive `room_update` listing only the two of them, in their original seat order
 
-#### Scenario: The seat's name stays taken
-- **WHEN** a member named "Ana" is disconnected and a new client joins that room with player name "Ana"
-- **THEN** the joiner receives an `error` with code `name_taken`
+#### Scenario: The name is free again
+- **WHEN** a member named "Ana" disconnected from the lobby and a new client joins that room with player name "Ana"
+- **THEN** the joiner is seated at the end of the seat order
 
 ### Requirement: The host
-The room's creator SHALL be its host. When the host's connection closes, the server SHALL make the longest-seated connected member the host and announce it in the next `room_update`; when no member is connected, the host SHALL stay unchanged.
+The room's creator SHALL be its host. When the host leaves the lobby, the server SHALL make the longest-seated remaining member the host and announce it in the next `room_update`; when the room is left with no members, the next player to join it SHALL become its host.
 
 #### Scenario: Host handover on disconnect
 - **WHEN** the host of a three-player room disconnects
 - **THEN** the remaining members receive `room_update` naming the second-seated member as `host`
 
+#### Scenario: Joining a room everyone left
+- **WHEN** every member has left a room and a new player joins it by code before it expires
+- **THEN** the joiner receives `room_joined` naming themselves as `host`
+
 ### Requirement: Empty rooms expire
-A room SHALL count as empty while none of its members is connected. The server SHALL remove a room that has been empty for two hours; a removed room's code SHALL stop matching `join_room` and `find_rooms`. A member connecting again (once reconnecting exists) SHALL clear the emptiness.
+A room SHALL count as empty while it has no members. The server SHALL remove a room that has been empty for two hours; a removed room's code SHALL stop matching `join_room` and `find_rooms`. A join SHALL clear the emptiness.
 
 #### Scenario: Empty room expires after two hours
-- **WHEN** every member of a room has been disconnected for two hours
+- **WHEN** a room has had no members for two hours
 - **THEN** the room is removed, `find_rooms` stops listing it and `join_room` with its code gets `room_not_found`
 
 #### Scenario: An empty room still joinable before expiry
-- **WHEN** every member of a room disconnected less than two hours ago
+- **WHEN** a room lost its last member less than two hours ago
 - **THEN** `find_rooms` still lists the room and a new player can still join it by code
 
 ### Requirement: Additive to protocol v1

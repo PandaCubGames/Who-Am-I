@@ -11,10 +11,10 @@ The server speaks protocol v1 but every connection is alone: there is nowhere to
 - Add rooms: a player creates a room with a room name, their player name and an optional password, and gets back a server-generated, unique 4-letter room code (#8's "join with a 4-letter code").
 - Add finding rooms: a client asks for rooms by code or by part of the name and gets a list (code, name, member count, whether a password is needed). Codes are unique; room names may collide.
 - Add joining: a player joins by room code with their player name, giving the password when the room has one. Wrong password, unknown code, a player name already taken in that room, or create/join from a connection already in a room are errors that change nothing.
-- Add the lobby roster: everyone in the room sees the members in seat order (join order), each marked connected or disconnected, and who the host is; every change is broadcast.
-- The creator is the host. When the host disconnects, the longest-seated connected member becomes host, so the game can still be started (#8: "The host starts the game").
-- A member who disconnects stays in the room, shown to everyone as disconnected (the owner's answer on #5). Rejoining a seat is the separate reconnect issue; until it lands a disconnected member cannot return.
-- Rooms have no maximum number of players (the owner's answer on #5). A room with no connected members is empty; an empty room is removed after two hours (the owner's answer on #5).
+- Add the lobby roster: everyone in the room sees the members in seat order (join order) and who the host is; every change is broadcast. Each member carries a `connected` flag for the game change's mid-game disconnects; in the lobby it is always true.
+- The creator is the host. When the host leaves the lobby, the longest-seated remaining member becomes host, so the game can still be started (#8: "The host starts the game").
+- A member who disconnects in the lobby is removed from the room (the owner's rule of 2026-12-14, replacing the earlier keep-the-seat answer on #5): the game has not started, so nothing is lost, and their name is free again. Mid-game disconnects are the gameplay change's business (#4): there the player keeps the seat and is skipped.
+- Rooms have no maximum number of players (the owner's answer on #5). A room with no members is empty; an empty room is removed after two hours (the owner's answer on #5).
 - The password is an invite gate for a party game, not a security boundary: it travels inside WebSocket messages and is never logged, but the server does not defend it against a determined attacker.
 - All new messages are added to protocol v1 without breaking it; `hello`, `error` and the treatment of existing clients stay exactly as specified.
 - **Out of scope:** the game itself (#4), reconnecting to a seat (`rejoin`, its own issue), kicking members, leaving a room on purpose, timers, and any persistence — rooms live in memory and die with the server.
