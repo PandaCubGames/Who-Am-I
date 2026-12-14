@@ -12,7 +12,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 3. The page
 
-- [ ] 3.1 Lobby and waiting room: name entry, create (name + optional password) and join (code + password when listed), `find_rooms`-backed room list, error display per field, roster in seat order with disconnected members marked, host-only start button. Test: a Go `httptest` test drives the protocol side it depends on (`create_room` → `room_joined` shape the page reads); a manual browser pass against `go run` is recorded in the commit message.
+- [x] 3.1 Lobby and waiting room: name entry, create (name + optional password) and join (code + password when listed), `find_rooms`-backed room list, error display per field, roster in seat order with disconnected members marked, host-only start button. Test: a Go `httptest` test drives the protocol side it depends on (`create_room` → `room_joined` shape the page reads); a manual browser pass against `go run` is recorded in the commit message.
 - [ ] 3.2 Game screens: cards from `game_started` with the own card as "?", turn marker, question/guess display, voting buttons with the vote rules, ask-and-guess controls on the own turn, tallies, `game_ended`. Manual pass: play a two-browser game against the real server; record it in the commit message.
 - [ ] 3.3 Per-player history and the connection chip: history rebuilt from the message stream; same-origin `/ws` by default, asked-for server address (remembered) otherwise; a closed connection shows disconnected and offers reload. Add the drift-guard Go test: every message type the page's dispatch table names exists as a `protocol.Type*` constant.
 
