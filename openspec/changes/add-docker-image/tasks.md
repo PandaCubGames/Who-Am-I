@@ -8,7 +8,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 2. Workflow
 
-- [ ] 2.1 Add `.github/workflows/docker-image.yml`: trigger `push` to `main`; concurrency group `docker-image` with `cancel-in-progress: true`; `permissions: contents: read, packages: write`; steps: checkout (SHA-pinned), `docker build` tagged `ghcr.io/pandacubgames/who-am-i:latest` and `:<sha>`, smoke test (run the container, curl `GET /healthz`, fail otherwise), `docker login ghcr.io` with the job's `GITHUB_TOKEN`, push both tags. No third-party actions beyond the pinned checkout; nothing interpolates event data into `run:`. Verify the `check-yaml` hook passes and the workflow matches AGENTS.md §8 line by line.
+- [ ] 2.1 Add `.github/workflows/docker-image.yml`: trigger `push` to `main`; concurrency group `docker-image` with `cancel-in-progress: true`; `permissions: contents: read, packages: write`; steps: checkout (SHA-pinned), register binfmt for arm64 with a digest-pinned `docker run --privileged tonistiigi/binfmt` (no setup action), `docker buildx create`, build the amd64 image locally and smoke-test it (run the container, curl `GET /healthz`, fail otherwise), `docker login ghcr.io` with the job's `GITHUB_TOKEN`, then `docker buildx build --platform linux/amd64,linux/arm64 --push` tagged `ghcr.io/pandacubgames/who-am-i:latest` and `:<sha>` (the owner's answer on PR #24: arm64 ships in this change). No third-party actions beyond the pinned checkout; nothing interpolates event data into `run:`. Verify the `check-yaml` hook passes and the workflow matches AGENTS.md §8 line by line.
 
 ## 3. Documentation
 

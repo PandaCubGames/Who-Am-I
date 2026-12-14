@@ -9,10 +9,10 @@ Running the server today means building a Go binary yourself. Issue #23 asks for
 ## What Changes
 
 - Add a `Dockerfile`: a multi-stage build that compiles the static `whoami-server` binary (`CGO_ENABLED=0`, version from the `VERSION` file via `-ldflags`) and copies it into a minimal final image that runs it on port 8080.
-- Add `.github/workflows/docker-image.yml`: on every push to `main`, build the image, smoke-test it (start the container, curl `GET /healthz`), and push it to `ghcr.io/pandacubgames/who-am-i` tagged `latest` and with the commit SHA. A new commit cancels a build still running (the owner's answer: stop the current build, start the new one).
+- Add `.github/workflows/docker-image.yml`: on every push to `main`, build the image for **both `linux/amd64` and `linux/arm64`** (the owner's answer on PR #24: arm64 belongs in this change, matching the Linux aarch64 release target), smoke-test the amd64 image (start the container, curl `GET /healthz`), and push the multi-arch manifest to `ghcr.io/pandacubgames/who-am-i` tagged `latest` and with the commit SHA. A new commit cancels a build still running (the owner's answer: stop the current build, start the new one).
 - The web page (#8): the page is planned as static files embedded into the server binary with `go:embed` (AGENTS.md §0, single-file distribution), so the image carries and serves it automatically once #8 merges — this change needs no page-specific step and does not wait for #8.
 - Document the image (README: how to run it; AGENTS.md §8: the new workflow; CHANGELOG).
-- **Out of scope:** the web page itself (#8), release-tagged images and multi-arch (arm64) images — see Open Questions in the design — and any registry other than ghcr.io.
+- **Out of scope:** the web page itself (#8), release-tagged images (`ghcr.io/...:X.Y.Z` — the owner's answer on PR #24: that belongs to the release pipeline, created at a later date), and any registry other than ghcr.io.
 
 ## Capabilities
 
