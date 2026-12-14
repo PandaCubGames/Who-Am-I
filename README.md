@@ -8,7 +8,7 @@
 
 ## Play in the browser
 
-The server bundles a reference web client. Run the server and open its address in a browser — `http://localhost:8080/` by default — to create a room, share its 4-letter code, and play. The same page is published on GitHub Pages at <https://pandacubgames.github.io/Who-Am-I/>; served from there it asks for your server's address (connecting with `wss://`, or `ws://` for localhost) and remembers it. If your connection drops, reload to rejoin with a new seat — seats don't survive a drop yet.
+The server bundles a reference web client. Run the server and open its address in a browser — `http://localhost:8080/` by default — to create a room, share its 4-letter code, and play. The same page is published on GitHub Pages at <https://pandacubgames.github.io/Who-Am-I/>; served from there it asks for your server's address (connecting with `wss://`, or `ws://` for localhost) and remembers it. A link can carry the address for you: `https://pandacubgames.github.io/Who-Am-I/?server=192.168.0.5:8080` connects straight to that server, so you can send one ready-to-play link per host. If your connection drops, reload to rejoin with a new seat — seats don't survive a drop yet.
 
 ## What works today
 

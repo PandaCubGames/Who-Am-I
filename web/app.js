@@ -555,10 +555,32 @@ $("reload-button").addEventListener("click", () => location.reload());
 // Served by the game server itself, the page connects to /ws on its own
 // origin. Served from anywhere else (GitHub Pages, a local file), it asks
 // for a server address and remembers the last one.
-$("server-address").value = localStorage.getItem("whoami-server") || "";
-if (location.protocol === "http:" || location.protocol === "https:") {
-  const wsScheme = location.protocol === "https:" ? "wss:" : "ws:";
-  connect(wsScheme + "//" + location.host + "/ws");
+// A server query parameter wins: a shared link like ?server=192.168.0.5:8080
+// points the page (above all the Pages copy) at a chosen server, and is
+// remembered like a typed address. Without it, a page served by the game
+// server dials /ws on its own origin, and a copy served from anywhere else
+// (GitHub Pages, a file) asks for an address and remembers the last one.
+const paramServer = new URLSearchParams(location.search).get("server");
+if (paramServer) {
+  $("server-address").value = paramServer;
+  let url = "";
+  try {
+    url = wsURL(paramServer.trim());
+    new URL(url);
+  } catch {
+    fieldError("server-error", "The link's server address does not look right.");
+    show("server-picker");
+  }
+  if (url) {
+    localStorage.setItem("whoami-server", paramServer.trim());
+    connect(url);
+  }
 } else {
-  show("server-picker");
+  $("server-address").value = localStorage.getItem("whoami-server") || "";
+  if (location.protocol === "http:" || location.protocol === "https:") {
+    const wsScheme = location.protocol === "https:" ? "wss:" : "ws:";
+    connect(wsScheme + "//" + location.host + "/ws");
+  } else {
+    show("server-picker");
+  }
 }
