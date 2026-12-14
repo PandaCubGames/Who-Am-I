@@ -211,6 +211,35 @@ func (r *Registry) Leave(code, playerID string) (protocol.RoomUpdateData, bool) 
 	return rm.state(), true
 }
 
+// Disconnect marks a member's connection closed while keeping their seat,
+// for a disconnect during a running game: they stay in the room, shown to
+// everyone as disconnected. When they were the host, the longest-seated
+// connected member takes the host role (the owner's rule), so the room can
+// still start the next game. It returns the new roster.
+func (r *Registry) Disconnect(code, playerID string) (protocol.RoomUpdateData, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rm, ok := r.rooms[code]
+	if !ok {
+		return protocol.RoomUpdateData{}, false
+	}
+	for _, m := range rm.members {
+		if m.id == playerID {
+			m.connected = false
+			break
+		}
+	}
+	if rm.hostID == playerID {
+		for _, m := range rm.members {
+			if m.connected {
+				rm.hostID = m.id
+				break
+			}
+		}
+	}
+	return rm.state(), true
+}
+
 // Sweep removes every room that has been empty for two hours or more.
 // Create, Join and Find sweep on their own; the server can also call this
 // on a timer so abandoned rooms do not wait for the next request.
