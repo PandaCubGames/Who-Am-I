@@ -20,7 +20,7 @@ See `proposal.md` — Why. The page consumes three specced message families: the
 
 1. **Plain static files, one page.** `web/index.html`, `web/app.js`, `web/style.css` (and a license header in each). Vanilla JS keeps the GPL story trivial, the review surface small and the embed cheap. Screens are sections toggled by a tiny state machine keyed on the server's messages — the server is authoritative, the page only renders what it was sent.
 2. **Served by the server at `/` via `go:embed`.** A `//go:embed` filesystem in `internal/server` behind `http.FileServerFS`, registered at `/`; `/ws` and `/healthz` keep their routes (`net/http` routing prefers the more specific pattern). The binary stays single-file (§0) and the Docker image (#23) inherits the page for free.
-3. **Server address: same origin first, asked-for on Pages.** The page computes `ws(s)://<its own origin>/ws`; when that handshake cannot work (the page is on Pages) or fails, the lobby shows a server-address field, remembered in `localStorage`. `wss://` against the TLS proxy from the issue, `ws://` for localhost.
+3. **Server address: a `?server=` link first, then same origin, asked-for otherwise.** A `server` query parameter (e.g. `https://pandacubgames.github.io/Who-Am-I/?server=192.168.0.5:8080`) wins and is remembered, so the owner can send personalized links that point the Pages copy at a local server (the owner's answer on PR #25). Without it the page computes `ws(s)://<its own origin>/ws`; when that handshake cannot work (the page is on Pages) or fails, the lobby shows a server-address field, remembered in `localStorage`. `wss://` against the TLS proxy from the issue, `ws://` for localhost-style hosts.
 4. **Message handling is a dispatch table.** One handler per server type (`hello`, `room_joined`, `room_update`, `rooms`, `pick_for`, `game_started`, `question_asked`, `votes`, `guess_made`, `guess_result`, `turn`, `game_ended`, `error`); unknown types are ignored, so the page tolerates servers that are newer than it — the mirror of the server's `unknown_type` tolerance.
 5. **History is rebuilt from the stream.** The per-player history panels aggregate `question_asked`/`votes`/`guess_made`/`guess_result` client-side, exactly the property the gameplay change's e2e test asserts; nothing extra is asked of the server.
 6. **Pages deployment with GitHub's own actions, SHA-pinned.** `actions/upload-pages-artifact` + `actions/deploy-pages` on push to `main` (paths filter on `web/`), `permissions: pages: write, id-token: write, contents: read`, concurrency group `pages`. First-party actions, pinned like checkout is today.
@@ -39,4 +39,6 @@ Additive; nothing to migrate. Rollback is reverting the merge (the Pages site th
 
 ## Open Questions
 
-1. **Pages URL:** serve from the repository's default Pages domain (`pandacubgames.github.io/Who-Am-I`) — fine, or is a custom domain planned (changes nothing in the code, only the Pages settings)?
+_None — answered by the owner on PR #25:_
+
+1. **Pages URL:** the repository's default Pages domain only (`pandacubgames.github.io/Who-Am-I`), no custom domain; and the page takes a `server` query parameter so personalized links can point it at local servers — see decision 3.

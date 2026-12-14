@@ -46,12 +46,19 @@ The page SHALL let the player open any player's history — that player's questi
 - **WHEN** a game has seen two questions and a wrong guess from one player
 - **THEN** that player's history lists the two questions with tallies and the guess marked wrong
 
-### Requirement: Connection behavior
-The page SHALL show a connection status chip. It SHALL connect to `/ws` on its own origin when it was served by the game server, and SHALL otherwise ask for a server address (remembered locally) and connect to it with `wss://` (or `ws://` for plain-HTTP hosts). When the connection closes, the page SHALL say so and offer to reload; it SHALL NOT claim the seat survives, until reconnecting exists server-side.
+### Requirement: Choosing the server
+When the page's URL carries a `server` query parameter, the page SHALL connect to that address and remember it, so a shared link can point the page at a chosen server. Otherwise it SHALL connect to `/ws` on its own origin when it was served by the game server, and SHALL otherwise ask for a server address (remembered locally). Given addresses are dialed with `wss://` (or `ws://` for plain-HTTP hosts).
 
 #### Scenario: Same origin by default
 - **WHEN** the page served by the game server itself is opened
 - **THEN** it connects to `/ws` on that origin without asking for an address
+
+#### Scenario: A link carries the server address
+- **WHEN** the page is opened with `?server=192.168.0.5:8080`
+- **THEN** it connects to that server without asking, and the address is prefilled on the next visit
+
+### Requirement: Connection status
+The page SHALL show a connection status chip. When the connection closes, the page SHALL say so and offer to reload; it SHALL NOT claim the seat survives, until reconnecting exists server-side.
 
 #### Scenario: The connection drops
 - **WHEN** the WebSocket closes mid-game
