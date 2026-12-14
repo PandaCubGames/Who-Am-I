@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/PandaCubGames/Who-Am-I/internal/protocol"
+	"github.com/PandaCubGames/Who-Am-I/internal/room"
 	"github.com/coder/websocket"
 )
 
@@ -45,6 +46,26 @@ type Server struct {
 	ln           net.Listener
 	conns        map[*websocket.Conn]struct{}
 	shuttingDown bool
+
+	rooms *room.Registry
+	// members maps a room seat to its live connection, so a roster
+	// change reaches everyone in the room. A disconnected seat has no
+	// entry.
+	members map[memberKey]*websocket.Conn
+}
+
+// memberKey names one seat in one room.
+type memberKey struct {
+	code     string
+	playerID string
+}
+
+// session is one connection's room membership: empty until the client
+// creates or joins a room.
+type session struct {
+	conn     *websocket.Conn
+	roomCode string
+	playerID string
 }
 
 // New returns a server that will listen on addr.
@@ -55,6 +76,8 @@ func New(addr string) *Server {
 		pingInterval: 20 * time.Second,
 		pongTimeout:  10 * time.Second,
 		conns:        make(map[*websocket.Conn]struct{}),
+		rooms:        room.NewRegistry(nil, nil),
+		members:      make(map[memberKey]*websocket.Conn),
 	}
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.HandleFunc("/ws", s.handleWS)
@@ -201,14 +224,55 @@ func (s *Server) serveConn(ctx context.Context, conn *websocket.Conn) {
 
 	go s.keepalive(ctx, cancel, conn)
 
+	sess := &session{conn: conn}
+	defer s.dropMember(sess)
+
 	for {
 		_, raw, err := conn.Read(ctx)
 		if err != nil {
 			return
 		}
-		if err := send(ctx, conn, handleMessage(raw)); err != nil {
+		if err := s.handleMessage(ctx, sess, raw); err != nil {
 			return
 		}
+	}
+}
+
+// dropMember marks a closing connection's seat disconnected and tells the
+// room. A connection that never joined a room has nothing to do.
+func (s *Server) dropMember(sess *session) {
+	if sess.roomCode == "" {
+		return
+	}
+	s.mu.Lock()
+	delete(s.members, memberKey{code: sess.roomCode, playerID: sess.playerID})
+	s.mu.Unlock()
+	state, ok := s.rooms.Disconnect(sess.roomCode, sess.playerID)
+	if !ok {
+		return
+	}
+	s.broadcast(state, "")
+}
+
+// broadcast sends a room_update with the given state to every connected
+// member of the room except the player id in skip.
+func (s *Server) broadcast(state protocol.RoomUpdateData, skip string) {
+	msg := protocol.NewRoomUpdate(state)
+	s.mu.Lock()
+	conns := make([]*websocket.Conn, 0, len(state.Players))
+	for _, p := range state.Players {
+		if p.PlayerID == skip || !p.Connected {
+			continue
+		}
+		if conn, ok := s.members[memberKey{code: state.Code, playerID: p.PlayerID}]; ok {
+			conns = append(conns, conn)
+		}
+	}
+	s.mu.Unlock()
+	for _, conn := range conns {
+		// A member whose write fails is dropped by its own read loop;
+		// the broadcast moves on.
+		send(context.Background(), conn, msg) //nolint:errcheck // best effort per member
 	}
 }
 
@@ -235,20 +299,103 @@ func (s *Server) keepalive(ctx context.Context, cancel context.CancelFunc, conn 
 	}
 }
 
-// handleMessage turns one raw client message into the server's reply. An
-// invalid message gets an error reply and the connection stays open.
-func handleMessage(raw []byte) protocol.Message {
+// handleMessage handles one raw client message: it answers the sender and
+// broadcasts roster changes to the sender's room. An invalid message gets
+// an error reply and the connection stays open; the returned error is only
+// about writing to the sender's connection.
+func (s *Server) handleMessage(ctx context.Context, sess *session, raw []byte) error {
 	m, err := protocol.Decode(raw)
 	if err != nil {
-		var de *protocol.DecodeError
-		if errors.As(err, &de) {
-			return protocol.NewError(de.Code, de.Reason)
-		}
-		return protocol.NewError(protocol.CodeBadMessage, "invalid message")
+		return send(ctx, sess.conn, errorFor(err))
 	}
-	// No client message types exist yet; rooms and game messages arrive
-	// in later changes and dispatch from here.
-	return protocol.NewError(protocol.CodeUnknownType, fmt.Sprintf("unknown message type %q", m.Type))
+	switch m.Type {
+	case protocol.TypeCreateRoom:
+		return s.handleCreateRoom(ctx, sess, m.Data)
+	case protocol.TypeJoinRoom:
+		return s.handleJoinRoom(ctx, sess, m.Data)
+	case protocol.TypeFindRooms:
+		return s.handleFindRooms(ctx, sess, m.Data)
+	default:
+		return send(ctx, sess.conn, protocol.NewError(protocol.CodeUnknownType,
+			fmt.Sprintf("unknown message type %q", m.Type)))
+	}
+}
+
+func (s *Server) handleCreateRoom(ctx context.Context, sess *session, data []byte) error {
+	if sess.roomCode != "" {
+		return send(ctx, sess.conn, protocol.NewError(protocol.CodeAlreadyInRoom, "already in a room"))
+	}
+	d, err := protocol.DecodeCreateRoom(data)
+	if err != nil {
+		return send(ctx, sess.conn, errorFor(err))
+	}
+	code, playerID, state, err := s.rooms.Create(d.Name, d.PlayerName, d.Password)
+	if err != nil {
+		return send(ctx, sess.conn, protocol.NewError(protocol.CodeBadMessage, err.Error()))
+	}
+	s.enterRoom(sess, code, playerID)
+	return send(ctx, sess.conn, protocol.NewRoomJoined(protocol.RoomJoinedData{
+		PlayerID:       playerID,
+		RoomUpdateData: state,
+	}))
+}
+
+func (s *Server) handleJoinRoom(ctx context.Context, sess *session, data []byte) error {
+	if sess.roomCode != "" {
+		return send(ctx, sess.conn, protocol.NewError(protocol.CodeAlreadyInRoom, "already in a room"))
+	}
+	d, err := protocol.DecodeJoinRoom(data)
+	if err != nil {
+		return send(ctx, sess.conn, errorFor(err))
+	}
+	code, playerID, state, err := s.rooms.Join(d.Code, d.PlayerName, d.Password)
+	if err != nil {
+		return send(ctx, sess.conn, errorFor(err))
+	}
+	s.enterRoom(sess, code, playerID)
+	if err := send(ctx, sess.conn, protocol.NewRoomJoined(protocol.RoomJoinedData{
+		PlayerID:       playerID,
+		RoomUpdateData: state,
+	})); err != nil {
+		return err
+	}
+	s.broadcast(state, playerID)
+	return nil
+}
+
+func (s *Server) handleFindRooms(ctx context.Context, sess *session, data []byte) error {
+	d, err := protocol.DecodeFindRooms(data)
+	if err != nil {
+		return send(ctx, sess.conn, errorFor(err))
+	}
+	return send(ctx, sess.conn, protocol.NewRooms(s.rooms.Find(d.Query)))
+}
+
+// enterRoom records which seat a connection holds, for broadcasts and for
+// the disconnect when it closes.
+func (s *Server) enterRoom(sess *session, code, playerID string) {
+	sess.roomCode = code
+	sess.playerID = playerID
+	s.mu.Lock()
+	s.members[memberKey{code: code, playerID: playerID}] = sess.conn
+	s.mu.Unlock()
+}
+
+// errorFor turns a decode or room error into the error message to send.
+func errorFor(err error) protocol.Message {
+	var de *protocol.DecodeError
+	if errors.As(err, &de) {
+		return protocol.NewError(de.Code, de.Reason)
+	}
+	switch {
+	case errors.Is(err, room.ErrRoomNotFound):
+		return protocol.NewError(protocol.CodeRoomNotFound, "no room has that code")
+	case errors.Is(err, room.ErrBadPassword):
+		return protocol.NewError(protocol.CodeBadPassword, "wrong or missing password")
+	case errors.Is(err, room.ErrNameTaken):
+		return protocol.NewError(protocol.CodeNameTaken, "that player name is taken in the room")
+	}
+	return protocol.NewError(protocol.CodeBadMessage, "invalid message")
 }
 
 // send encodes one message and writes it as a text frame.

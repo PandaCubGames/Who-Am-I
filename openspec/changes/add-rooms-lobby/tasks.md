@@ -13,7 +13,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 3. Server wiring
 
-- [ ] 3.1 Route room messages in `internal/server`: `create_room`, `join_room`, `find_rooms` from a connection to the registry, one room per connection (`already_in_room`), `room_joined` to the actor, `room_update` to the other members, mark the member disconnected when a connection closes. Tests through `net/http/httptest`: create then join across two clients and both see the same roster; `find_rooms` answers only the asker; a disconnect sends the survivors `room_update` with `connected: false`; a client that only knows `hello` and `error` still gets `hello` first and `unknown_type` for unknown types.
+- [x] 3.1 Route room messages in `internal/server`: `create_room`, `join_room`, `find_rooms` from a connection to the registry, one room per connection (`already_in_room`), `room_joined` to the actor, `room_update` to the other members, mark the member disconnected when a connection closes. Tests through `net/http/httptest`: create then join across two clients and both see the same roster; `find_rooms` answers only the asker; a disconnect sends the survivors `room_update` with `connected: false`; a client that only knows `hello` and `error` still gets `hello` first and `unknown_type` for unknown types.
 - [ ] 3.2 Add the end-to-end lobby test from the issue's acceptance: over `httptest`, a client creates a password-protected room, a second finds it by name and by code, fails to join with a wrong password, joins with the right one, both see the roster update in seat order with the host marked, and a third client's `join_room` with a taken name fails while the roster stays intact.
 
 ## 4. Documentation
