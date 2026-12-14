@@ -8,7 +8,7 @@ Per AGENTS.md §5: one task, one commit, hooks passing, each commit stands on it
 
 ## 2. Serving the page
 
-- [ ] 2.1 Add `web/index.html`, `web/app.js`, `web/style.css` as a minimal shell (title, lobby skeleton, license headers) plus the `go:embed` filesystem in `internal/server` served at `/`. Tests through `httptest`: `GET /` answers 200 with the shell's marker; `GET /healthz` and a WebSocket dial to `/ws` behave exactly as the existing tests expect (no existing test is touched).
+- [x] 2.1 Add `web/index.html`, `web/app.js`, `web/style.css` as a minimal shell (title, lobby skeleton, license headers) plus the `go:embed` filesystem in `internal/server` served at `/`. Tests through `httptest`: `GET /` answers 200 with the shell's marker; `GET /healthz` and a WebSocket dial to `/ws` behave exactly as the existing tests expect (no existing test is touched).
 
 ## 3. The page
 

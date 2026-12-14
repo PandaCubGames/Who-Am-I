@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (C) 2026 PandaCubGames
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Who Am I?</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Who Am I?</h1>
+    <span id="chip" class="chip" data-state="connecting">connecting…</span>
+  </header>
+
+  <main id="app">
+    <!-- The lobby: enter a name, create a room or join one. -->
+    <section id="lobby" hidden>
+      <h2>Lobby</h2>
+      <label>Your name
+        <input id="player-name" maxlength="30" autocomplete="nickname">
+      </label>
+      <div id="lobby-forms">
+        <form id="create-form">
+          <h3>Create a room</h3>
+          <label>Room name <input id="create-name" maxlength="50"></label>
+          <label>Password (optional) <input id="create-password" type="password" maxlength="100"></label>
+          <button type="submit">Create</button>
+          <p class="field-error" id="create-error" hidden></p>
+        </form>
+        <form id="join-form">
+          <h3>Join a room</h3>
+          <label>Code <input id="join-code" maxlength="8" autocapitalize="characters"></label>
+          <label>Password <input id="join-password" type="password" maxlength="100"></label>
+          <button type="submit">Join</button>
+          <p class="field-error" id="join-error" hidden></p>
+        </form>
+      </div>
+      <section id="room-list-section">
+        <h3>Open rooms</h3>
+        <form id="find-form">
+          <input id="find-query" placeholder="room name or code">
+          <button type="submit">Find rooms</button>
+        </form>
+        <ul id="room-list"></ul>
+      </section>
+      <p class="field-error" id="name-error" hidden></p>
+    </section>
+
+    <!-- The waiting room: the code to share, the roster, the host's start. -->
+    <section id="waiting" hidden>
+      <h2>Room <span id="room-code"></span></h2>
+      <p id="room-name"></p>
+      <ul id="roster"></ul>
+      <button id="start-button" hidden>Start the game</button>
+      <p class="field-error" id="start-error" hidden></p>
+    </section>
+
+    <!-- The game table. -->
+    <section id="game" hidden>
+      <h2 id="game-room-name"></h2>
+      <ul id="cards"></ul>
+      <div id="table-center"></div>
+      <div id="vote-controls" hidden></div>
+      <div id="turn-controls" hidden>
+        <form id="ask-form">
+          <input id="ask-text" maxlength="200" placeholder="Ask a yes/no question…">
+          <button type="submit">Ask</button>
+        </form>
+        <form id="guess-form">
+          <input id="guess-text" maxlength="100" placeholder="…or guess who you are">
+          <button type="submit">Guess</button>
+        </form>
+        <p class="field-error" id="turn-error" hidden></p>
+      </div>
+      <div id="pick-panel" hidden>
+        <form id="pick-form">
+          <label id="pick-label"></label>
+          <input id="pick-text" maxlength="100" placeholder="An identity everyone knows">
+          <button type="submit">Pick</button>
+        </form>
+        <p class="field-error" id="pick-error" hidden></p>
+      </div>
+      <section id="history" hidden>
+        <h3 id="history-title"></h3>
+        <ul id="history-list"></ul>
+        <button id="history-close">Close</button>
+      </section>
+      <div id="game-over" hidden></div>
+    </section>
+
+    <!-- Shown when the page is not served by a game server. -->
+    <section id="server-picker" hidden>
+      <h2>Connect to a server</h2>
+      <form id="server-form">
+        <label>Server address <input id="server-address" placeholder="wss://example.com/ws or host:8080"></label>
+        <button type="submit">Connect</button>
+      </form>
+      <p class="field-error" id="server-error" hidden></p>
+    </section>
+
+    <!-- Shown when the connection has closed. -->
+    <section id="disconnected" hidden>
+      <h2>Disconnected</h2>
+      <p>The connection to the server closed. Your seat does not survive a drop yet — reload to rejoin with a new seat.</p>
+      <button id="reload-button">Reload</button>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
