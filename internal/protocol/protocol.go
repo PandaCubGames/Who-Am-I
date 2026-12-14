@@ -22,6 +22,10 @@ const (
 	CodeBadMessage          ErrorCode = "bad_message"
 	CodeUnsupportedProtocol ErrorCode = "unsupported_protocol"
 	CodeUnknownType         ErrorCode = "unknown_type"
+	CodeRoomNotFound        ErrorCode = "room_not_found"
+	CodeBadPassword         ErrorCode = "bad_password"
+	CodeNameTaken           ErrorCode = "name_taken"
+	CodeAlreadyInRoom       ErrorCode = "already_in_room"
 )
 
 // Message is the envelope every message uses: a protocol version, a type
