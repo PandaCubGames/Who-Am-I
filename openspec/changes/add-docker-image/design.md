@@ -20,10 +20,10 @@ See `proposal.md` — Why. The repository ships a static Go binary (`CGO_ENABLED
 
 ## Decisions
 
-1. **Plain `docker buildx` / `docker run` in `run:` steps, no third-party actions.** The ubuntu runner ships Docker with buildx; using it directly leaves nothing to SHA-pin beyond `actions/checkout`, which the repo already pins. Why not `docker/build-push-action` or `docker/setup-qemu-action`: they add third-party dependencies for no capability the runner's own tools lack — arm64 emulation comes from registering binfmt handlers with one digest-pinned `docker run --privileged tonistiigi/binfmt` step, the documented buildx way, not from an action.
+1. **Plain `docker buildx` / `docker run` in `run:` steps, no third-party actions.** The ubuntu runner ships Docker with buildx; using it directly leaves nothing to SHA-pin beyond `actions/checkout`, which the repo already pins. Why not `docker/build-push-action` or `docker/setup-qemu-action`: they add third-party dependencies for no capability the runner's own tools lack — and no emulation is needed at all: the build stage runs on the build host (`FROM --platform=$BUILDPLATFORM`) and cross-compiles with `GOOS`/`GOARCH`, and the distroless final stage executes nothing at build time, so the arm64 image needs neither QEMU nor a privileged binfmt step (verified by cross-building it locally).
 2. **Multi-stage Dockerfile.** Stage one builds in the official `golang` image pinned to a digest, `CGO_ENABLED=0`, injecting the `VERSION` file's content into `server.Version` via `-ldflags "-X ..."` so `hello` reports the real version; stage two is `gcr.io/distroless/static` (digest-pinned): no shell, no package manager, just the binary, `EXPOSE 8080`, a non-root user, `ENTRYPOINT ["/whoami-server"]`.
-3. **Smoke test before push.** The job builds the amd64 image locally, runs it, waits briefly, and curls `GET /healthz` on the mapped port; a failing container never reaches the registry. The arm64 half runs under emulation only to build, not to serve the smoke test — Go cross-builds deterministically, so testing one architecture's runtime wiring covers the Dockerfile. The Go tests already gate the commit itself.
-   3a. **Multi-arch via `docker buildx build --platform linux/amd64,linux/arm64 --push`.** One builder (`docker buildx create`), binfmt registered per decision 1, one manifest list per tag so `docker run` picks the right architecture on either host.
+3. **Smoke test before push.** The job builds the amd64 image locally, runs it, waits briefly, and curls `GET /healthz` on the mapped port; a failing container never reaches the registry. The arm64 half is only cross-compiled, never executed in CI — Go cross-builds deterministically, so testing one architecture's runtime wiring covers the Dockerfile. The Go tests already gate the commit itself.
+   3a. **Multi-arch via `docker buildx build --platform linux/amd64,linux/arm64 --push`.** One builder (`docker buildx create`), cross-compilation per decision 1 (no emulation), one manifest list per tag so `docker run` picks the right architecture on either host.
 4. **Trigger `push` to `main`; concurrency group `docker-image` with `cancel-in-progress: true`** — the owner's "stop the current build and start the new one", one image per latest commit.
 5. **Tags: `latest` and the full commit SHA.** `latest` is what the issue asks to run; the SHA tag makes any image traceable to its commit and lets a bad `latest` be rolled back by retagging.
 6. **Auth: the job's `GITHUB_TOKEN` with `permissions: packages: write, contents: read`.** ghcr.io accepts it natively; no new secret, nothing stored. The resulting package is made public once by the owner in the package settings (a one-time manual step, noted in the tasks).
@@ -34,7 +34,7 @@ See `proposal.md` — Why. The repository ships a static Go binary (`CGO_ENABLED
 - [`latest` moves on every commit to `main`] → that is what the issue asks for; the SHA tags keep every build addressable.
 - [Digest-pinned base images go stale] → bumping the two digests is a normal `ci/` branch; Dependabot can be added later if wanted.
 - [The smoke test adds ~seconds per build] → negligible against pushing a broken image.
-- [The arm64 build runs under QEMU emulation and is slower] → the binary is a small static Go build; minutes, not hours, and `cancel-in-progress` keeps only the newest commit building.
+- [The arm64 half is never executed before publishing] → it is the same static Go binary cross-compiled, and Go's cross-compilation is deterministic; the amd64 smoke test covers the image wiring.
 
 ## Migration Plan
 
@@ -44,5 +44,5 @@ Additive: merge, and the next commit to `main` publishes the first image. Rollba
 
 _None — both were answered by the owner on PR #24:_
 
-1. **arm64:** in scope on this branch (no follow-up issue); built with buildx and binfmt emulation, no third-party action — see decisions 1 and 3a.
+1. **arm64:** in scope on this branch (no follow-up issue); cross-compiled with buildx, no emulation and no third-party action — see decisions 1 and 3a.
 2. **Release images:** no `ghcr.io/...:X.Y.Z` tags here; the release pipeline will be created at a later date.
