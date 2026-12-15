@@ -184,3 +184,25 @@ func TestPageLoadsNothingElseExternal(t *testing.T) {
 		}
 	}
 }
+
+// TestPageChipShowsBothVersions pins the chip's text and colors: the
+// hello handler writes both versions, and each state has its fill.
+func TestPageChipShowsBothVersions(t *testing.T) {
+	hello := handlerBody(t, pageFile(t, "app.js"), "hello")
+	for _, want := range []string{"d.protocol", "d.server", `"Connected · protocol v"`} {
+		if !strings.Contains(hello, want) {
+			t.Errorf("the hello handler does not contain %q", want)
+		}
+	}
+	css := pageFile(t, "style.css")
+	for state, fill := range map[string]string{
+		"connected":    "--ok-fill",
+		"connecting":   "--warn-fill",
+		"disconnected": "--bad-fill",
+	} {
+		re := `(?s)\.chip\[data-state="` + state + `"\]\s*\{[^}]*var\(` + fill + `\)`
+		if !regexp.MustCompile(re).MatchString(css) {
+			t.Errorf("style.css does not match %s", re)
+		}
+	}
+}

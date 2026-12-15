@@ -60,7 +60,7 @@ function sendMsg(type, data) {
 const handlers = {
   hello(d) {
     state.everConnected = true;
-    setChip("connected", "connected · v" + d.protocol);
+    setChip("connected", "Connected · protocol v" + d.protocol + (d.server ? " · server " + d.server : ""));
     show("lobby");
   },
 
@@ -498,13 +498,13 @@ $("guess-form").addEventListener("submit", (ev) => {
 // A connection that never got that far falls back to asking for a server
 // address — that is the Pages copy's normal path.
 function connect(url) {
-  setChip("connecting", "connecting…");
+  setChip("connecting", "Connecting…");
   state.everConnected = false;
   const ws = new WebSocket(url);
   state.ws = ws;
   ws.addEventListener("message", handleMessage);
   ws.addEventListener("close", () => {
-    setChip("disconnected", "disconnected");
+    setChip("disconnected", "Disconnected");
     if (state.everConnected) {
       show("disconnected");
     } else {

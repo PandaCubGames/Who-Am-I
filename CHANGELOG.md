@@ -40,3 +40,4 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 - The bundled web client now follows the approved design mockup's design language — lavender page, white rounded cards, indigo buttons, pill chips, 44px touch targets, and the mockup's fonts (Space Grotesk, Inter, JetBrains Mono) loaded non-blocking from Google Fonts with system fallbacks (#26).
+- The connection chip now shows the protocol and server versions from `hello` ("Connected · protocol v1 · server 0.1.0") in the mockup's chip colors — green connected, amber connecting, red disconnected (#26).
