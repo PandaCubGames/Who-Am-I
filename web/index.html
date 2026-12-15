@@ -55,10 +55,17 @@
 
     <!-- The waiting room: the code to share, the roster, the host's start. -->
     <section id="waiting" hidden>
-      <h2>Room <span id="room-code"></span></h2>
+      <div class="heading-row">
+        <h2>Waiting room</h2>
+        <span id="room-code"></span>
+      </div>
       <p id="room-name"></p>
+      <p class="hint">Share the code. The game starts when the host presses Start.</p>
       <ul id="roster"></ul>
-      <button id="start-button" hidden>Start the game</button>
+      <div class="buttons-row">
+        <button id="start-button" hidden>Start the game</button>
+        <button type="button" id="leave-room-button" class="secondary">Leave</button>
+      </div>
       <p class="field-error" id="start-error" hidden></p>
     </section>
 
@@ -93,6 +100,7 @@
         <button id="history-close">Close</button>
       </section>
       <div id="game-over" hidden></div>
+      <button type="button" id="leave-game-button" class="secondary">Leave game</button>
     </section>
 
     <!-- Shown when the page is not served by a game server. -->

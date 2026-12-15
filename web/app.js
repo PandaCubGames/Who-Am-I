@@ -13,10 +13,13 @@ const PROTOCOL_VERSION = 1;
 
 const state = {
   ws: null,
+  url: "",        // the WebSocket URL of the current connection
   playerID: "",   // our seat, from room_joined
   room: null,     // the latest room_joined/room_update payload
   pending: "",    // which form awaits the server's answer: "create" | "join"
   game: null,     // the running game: players, identities, whose turn
+  lastGame: null, // the ended game, kept so the table stays readable
+  viewing: "",    // whose history tab is selected
   everConnected: false, // whether a hello ever arrived on this connection
   history: {},    // per-player history, rebuilt from the message stream
   openQuestions: {}, // question_id -> its history entry, until votes land
@@ -353,7 +356,12 @@ function renderWaitingRoom() {
   ul.textContent = "";
   for (const p of room.players) {
     const li = document.createElement("li");
-    li.textContent = p.name + (p.player_id === state.playerID ? " (you)" : "");
+    const name = document.createElement("span");
+    name.textContent = p.name + (p.player_id === state.playerID ? " (you)" : "");
+    const role = document.createElement("span");
+    role.className = "role";
+    role.textContent = !p.connected ? "disconnected" : p.player_id === room.host ? "host" : "joined";
+    li.append(name, role);
     if (p.player_id === room.host) li.classList.add("host");
     if (!p.connected) li.classList.add("disconnected");
     ul.appendChild(li);
@@ -500,10 +508,14 @@ $("guess-form").addEventListener("submit", (ev) => {
 function connect(url) {
   setChip("connecting", "Connecting…");
   state.everConnected = false;
+  state.url = url;
   const ws = new WebSocket(url);
   state.ws = ws;
-  ws.addEventListener("message", handleMessage);
+  ws.addEventListener("message", (ev) => {
+    if (ws === state.ws) handleMessage(ev);
+  });
   ws.addEventListener("close", () => {
+    if (ws !== state.ws) return;
     setChip("disconnected", "Disconnected");
     if (state.everConnected) {
       show("disconnected");
@@ -512,6 +524,41 @@ function connect(url) {
     }
   });
 }
+
+// resetSession clears everything a room or game left behind, so the
+// next connection starts from a clean lobby.
+function resetSession() {
+  state.playerID = "";
+  state.room = null;
+  state.pending = "";
+  state.game = null;
+  state.lastGame = null;
+  state.viewing = "";
+  state.history = {};
+  state.openQuestions = {};
+  for (const id of ["vote-controls", "turn-controls", "pick-panel", "game-over"]) {
+    $(id).hidden = true;
+  }
+  clearErrors();
+}
+
+// leaveRoom leaves by closing the connection — the server treats a
+// closed socket as the player leaving — and reconnects to the same
+// server for a fresh lobby. No protocol message is sent.
+function leaveRoom() {
+  if (state.game && !confirm("Leave the game? Your seat stays empty until the game ends.")) {
+    return;
+  }
+  const old = state.ws;
+  state.ws = null;
+  if (old) old.close(1000);
+  resetSession();
+  show("lobby");
+  connect(state.url);
+}
+
+$("leave-room-button").addEventListener("click", leaveRoom);
+$("leave-game-button").addEventListener("click", leaveRoom);
 
 // wsURL turns what the player typed into the address to dial: a ws:// or
 // wss:// URL is used as given, http(s):// swaps the scheme, and a bare

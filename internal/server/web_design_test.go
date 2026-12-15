@@ -206,3 +206,39 @@ func TestPageChipShowsBothVersions(t *testing.T) {
 		}
 	}
 }
+
+// TestPageOffersLeaveButtons pins the two Leave buttons and that the
+// script wires them.
+func TestPageOffersLeaveButtons(t *testing.T) {
+	html := pageFile(t, "index.html")
+	js := pageFile(t, "app.js")
+	for _, want := range []string{`id="leave-room-button"`, `id="leave-game-button"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("index.html does not contain %q", want)
+		}
+	}
+	for _, want := range []string{`$("leave-room-button")`, `$("leave-game-button")`} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js does not contain %q", want)
+		}
+	}
+}
+
+// TestPageLeaveSendsNoMessage pins how leaving works: close the socket,
+// reconnect to the same server, send nothing — and the connection's
+// listeners ignore a socket that is no longer current.
+func TestPageLeaveSendsNoMessage(t *testing.T) {
+	js := pageFile(t, "app.js")
+	leave := functionBody(t, js, "leaveRoom")
+	for _, want := range []string{".close(1000)", "connect(state.url)"} {
+		if !strings.Contains(leave, want) {
+			t.Errorf("leaveRoom does not contain %q", want)
+		}
+	}
+	if strings.Contains(leave, "sendMsg(") {
+		t.Error("leaveRoom sends a message; leaving must only close the socket")
+	}
+	if !strings.Contains(functionBody(t, js, "connect"), "ws !== state.ws") {
+		t.Error("connect's listeners do not ignore a socket that is no longer current")
+	}
+}

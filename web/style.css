@@ -140,18 +140,51 @@ button.secondary {
 #room-list .code { font-family: var(--font-mono); font-weight: 600; }
 #room-list button { margin: 0 0 0 auto; }
 
-#room-code { font-family: var(--font-mono); letter-spacing: 0.2em; }
+.heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.heading-row h2 { margin: 0; }
 
-#roster { list-style: none; padding: 0; }
+.hint { color: var(--muted); font-size: 14px; }
+
+.buttons-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+
+#room-code {
+  font: 600 22px var(--font-mono);
+  letter-spacing: 6px;
+  background: var(--primary-fill);
+  color: var(--primary-ink);
+  padding: 8px 14px;
+  border-radius: 10px;
+}
+
+#roster {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
 #roster li {
-  padding: 0.4rem 0.6rem;
-  margin: 0.3rem 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
+  font-size: 15px;
 }
-#roster .host::after { content: " ⭐ host"; font-size: 0.85rem; }
+#roster .role { color: var(--muted); font-size: 13px; }
 #roster .disconnected { opacity: 0.5; }
-#roster .disconnected::after { content: " (disconnected)"; font-size: 0.85rem; }
+
+@media (max-width: 600px) {
+  #roster { grid-template-columns: minmax(0, 1fr); }
+}
 
 #cards { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.6rem; }
 #cards li {
