@@ -110,10 +110,15 @@
         </form>
         <p class="field-error" id="pick-error" hidden></p>
       </div>
-      <section id="history" hidden>
-        <h3 id="history-title"></h3>
-        <ul id="history-list"></ul>
-        <button id="history-close">Close</button>
+      <section id="history">
+        <h3>Question history</h3>
+        <p class="hint">Click a player's name, at the table or here, to see their questions.</p>
+        <div id="history-tabs" role="tablist"></div>
+        <div id="history-detail">
+          <h4 id="history-title"></h4>
+          <span id="history-count"></span>
+          <ul id="history-list"></ul>
+        </div>
       </section>
       <div id="game-over" hidden></div>
       <button type="button" id="leave-game-button" class="secondary">Leave game</button>

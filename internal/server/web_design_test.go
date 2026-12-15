@@ -402,3 +402,38 @@ func TestPageVotePanel(t *testing.T) {
 		}
 	}
 }
+
+// TestPageHistoryIsAlwaysVisible pins the history section: tabs and a
+// detail box in the markup, no Close button, and the table's name pills
+// selecting a tab.
+func TestPageHistoryIsAlwaysVisible(t *testing.T) {
+	html := pageFile(t, "index.html")
+	for _, want := range []string{
+		`<section id="history">`, "Question history",
+		`id="history-tabs"`, `id="history-detail"`, `id="history-count"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("index.html does not contain %q", want)
+		}
+	}
+	if strings.Contains(html, "history-close") {
+		t.Error("index.html still holds the old Close button (history-close)")
+	}
+	js := pageFile(t, "app.js")
+	for _, want := range []string{"function selectHistory(playerID, fromTable)", "function renderHistory()"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js does not contain %q", want)
+		}
+	}
+	for _, bad := range []string{"history-close", "function showHistory"} {
+		if strings.Contains(js, bad) {
+			t.Errorf("app.js still contains %q", bad)
+		}
+	}
+	if !strings.Contains(functionBody(t, js, "renderCards"), "selectHistory(") {
+		t.Error("renderCards' name pills do not select a history tab")
+	}
+	if !regexp.MustCompile(`(?s)\.history-tab\.selected\s*\{[^}]*var\(--primary\)`).MatchString(pageFile(t, "style.css")) {
+		t.Error("style.css does not highlight the selected history tab with var(--primary)")
+	}
+}

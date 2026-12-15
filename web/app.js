@@ -106,7 +106,8 @@ const handlers = {
     for (const o of d.others) identities[o.player_id] = o.identity;
     state.history = {};
     state.openQuestions = {};
-    $("history").hidden = true;
+    state.lastGame = null;
+    state.viewing = state.playerID;
     state.game = {
       players: d.players,
       identities,
@@ -121,6 +122,7 @@ const handlers = {
     show("game");
     renderCards();
     renderTurn();
+    renderHistory();
   },
 
   turn(d) {
@@ -143,6 +145,7 @@ const handlers = {
         nameOf(d.asker) + " asks: “" + d.text + "”",
         identity ? "You can see " + nameOf(d.asker) + "'s card: " + identity + ". Answer for them." : "");
     }
+    renderHistory();
   },
 
   votes(d) {
@@ -154,6 +157,7 @@ const handlers = {
       entry.tally = d.tally;
       delete state.openQuestions[d.question_id];
     }
+    renderHistory();
   },
 
   guess_made(d) {
@@ -167,6 +171,7 @@ const handlers = {
         nameOf(d.player_id) + " guesses: “" + d.guess + "”",
         identity ? "You can see " + nameOf(d.player_id) + "'s card: " + identity + ". Is the guess right?" : "");
     }
+    renderHistory();
   },
 
   guess_result(d) {
@@ -185,6 +190,7 @@ const handlers = {
       }
       renderCards();
     }
+    renderHistory();
   },
 
   game_ended(d) {
@@ -207,6 +213,7 @@ const handlers = {
     $("vote-controls").hidden = true;
     $("pick-panel").hidden = true;
     $("turn-pill").hidden = true;
+    state.lastGame = state.game;
     state.game = null;
   },
 };
@@ -441,7 +448,7 @@ function setCenter(title, main, answer) {
 // sent it, the own card as "?" — the server never sent our identity, so
 // there is nothing to leak.
 function renderCards() {
-  const g = state.game;
+  const g = state.game || state.lastGame;
   if (!g) return;
   const n = g.players.length;
   $("table").style.height = tableHeight(n) + "px";
@@ -481,9 +488,8 @@ function renderCards() {
     pill.className = "name-pill";
     pill.textContent = away ? p.name + " (left)" : p.name + (p.player_id === state.playerID ? " (you)" : "");
     pill.setAttribute("aria-label", "Show " + p.name + "'s question history");
-    pill.addEventListener("click", () => {
-      // Task 6.1 wires this to the history tabs.
-    });
+    if (p.player_id === state.viewing) pill.classList.add("selected");
+    pill.addEventListener("click", () => selectHistory(p.player_id, true));
 
     if (p.player_id === g.turn) li.classList.add("turn");
     if (g.done[p.player_id]) li.classList.add("done");
@@ -532,39 +538,86 @@ function renderVoteButtons(target, votes, question, hint) {
   box.hidden = false;
 }
 
-// showHistory opens one player's history: their questions with the vote
+// selectHistory switches the history to one player's tab; a click from
+// a name pill at the table also brings the section into view.
+function selectHistory(playerID, fromTable) {
+  state.viewing = playerID;
+  renderHistory();
+  renderCards();
+  if (fromTable) $("history").scrollIntoView({ block: "nearest" });
+}
+
+// renderHistory rebuilds the tabs — one per player, in seat order — and
+// the selected player's detail box: their questions with the vote
 // tallies and their guesses with the results, rebuilt entirely from the
 // question_asked, votes, guess_made and guess_result messages seen in
 // this game.
-function showHistory(playerID) {
-  $("history-title").textContent = nameOf(playerID) + "’s questions and guesses";
+function renderHistory() {
+  const g = state.game || state.lastGame;
+  if (!g) return;
+  const tabs = $("history-tabs");
+  tabs.textContent = "";
+  g.players.forEach((p, i) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "history-tab";
+    tab.setAttribute("role", "tab");
+    const selected = p.player_id === state.viewing;
+    if (selected) tab.classList.add("selected");
+    tab.setAttribute("aria-selected", selected ? "true" : "false");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.textContent = initialOf(p.name);
+    const colors = avatarColor(i);
+    dot.style.background = colors[0];
+    dot.style.color = colors[1];
+    tab.append(dot, document.createTextNode(p.player_id === state.playerID ? "You" : p.name));
+    tab.addEventListener("click", () => selectHistory(p.player_id, false));
+    tabs.appendChild(tab);
+  });
+
+  const viewed = g.players.find((p) => p.player_id === state.viewing) || g.players[0];
+  if (!viewed) return;
+  const own = viewed.player_id === state.playerID;
+  const identity = own ? g.ownIdentity : g.identities[viewed.player_id];
+  $("history-title").textContent = own
+    ? viewed.name + " (you)"
+    : viewed.name + (identity ? " · " + identity : "");
+  const entries = state.history[viewed.player_id] || [];
+  const questions = entries.filter((e) => e.kind === "question").length;
+  const guesses = entries.length - questions;
+  $("history-count").textContent =
+    questions + (questions === 1 ? " question" : " questions") +
+    " · " + guesses + (guesses === 1 ? " guess" : " guesses");
+
   const ul = $("history-list");
   ul.textContent = "";
-  const entries = state.history[playerID] || [];
-  if (!entries.length) {
+  const addEntry = (head, sub) => {
     const li = document.createElement("li");
-    li.textContent = "Nothing yet.";
+    const headLine = document.createElement("span");
+    headLine.className = "entry-head";
+    headLine.textContent = head;
+    const subLine = document.createElement("span");
+    subLine.className = "entry-sub";
+    subLine.textContent = sub;
+    li.append(headLine, subLine);
     ul.appendChild(li);
+  };
+  if (!entries.length) {
+    addEntry("No questions yet", own ? "Ask one on your turn." : "Waiting for their turn.");
   }
   for (const e of entries) {
-    const li = document.createElement("li");
     if (e.kind === "question") {
-      li.textContent = "“" + e.text + "” — " + (e.tally
+      addEntry("“" + e.text + "”", e.tally
         ? e.tally.yes + " yes · " + e.tally.no + " no · " + e.tally.not_sure + " not sure"
-        : "votes still open");
+        : "Votes still open");
     } else {
-      li.textContent = "Guessed “" + e.guess + "” — " + (e.correct === null
-        ? "votes still open"
-        : e.correct ? "right" : "wrong");
+      addEntry("Guess: “" + e.guess + "”", e.correct === null
+        ? "Votes still open"
+        : e.correct ? "Right" : "Wrong");
     }
-    ul.appendChild(li);
   }
-  $("history").hidden = false;
 }
-
-$("history-close").addEventListener("click", () => {
-  $("history").hidden = true;
-});
 
 $("pick-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
