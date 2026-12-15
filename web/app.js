@@ -98,6 +98,12 @@ const handlers = {
     $("pick-label").textContent = "Pick an identity for " + nameOf(d.player_id) + " — an identity everyone knows:";
     $("pick-panel").hidden = false;
     $("turn-pill").hidden = true;
+    // A new game is starting: drop whatever the last one rendered.
+    state.lastGame = null;
+    state.history = {};
+    state.openQuestions = {};
+    state.viewing = "";
+    clearGameUI();
     setCenter("Picking identities", "Everyone is picking identities…", "");
   },
 
@@ -678,6 +684,18 @@ function connect(url) {
   });
 }
 
+// clearGameUI empties everything the last game rendered — the seats,
+// the history and the middle of the table — so the previous room's
+// identities and questions cannot show in the next one.
+function clearGameUI() {
+  $("seats").textContent = "";
+  $("history-tabs").textContent = "";
+  $("history-list").textContent = "";
+  $("history-title").textContent = "";
+  $("history-count").textContent = "";
+  setCenter("", "", "");
+}
+
 // resetSession clears everything a room or game left behind, so the
 // next connection starts from a clean lobby.
 function resetSession() {
@@ -696,6 +714,7 @@ function resetSession() {
   // after a server switch, to another server.
   $("join-password").value = "";
   $("create-password").value = "";
+  clearGameUI();
   clearErrors();
 }
 

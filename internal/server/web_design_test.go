@@ -454,3 +454,23 @@ func TestPageDropsStalePasswords(t *testing.T) {
 		t.Error("renderRoomList does not clear join-password before joining a public room from the list")
 	}
 }
+
+// TestPageClearsTheOldGameUI pins the review fix: a reset session and a
+// new game's identity picking both clear the rendered seats, history and
+// table center, so the previous room's identities cannot linger.
+func TestPageClearsTheOldGameUI(t *testing.T) {
+	js := pageFile(t, "app.js")
+	reset := functionBody(t, js, "resetSession")
+	pick := handlerBody(t, js, "pick_for")
+	for _, src := range []struct{ name, body string }{{"resetSession", reset}, {"the pick_for handler", pick}} {
+		if !strings.Contains(src.body, "clearGameUI()") {
+			t.Errorf("%s does not clear the rendered game UI (clearGameUI())", src.name)
+		}
+	}
+	clear := functionBody(t, js, "clearGameUI")
+	for _, want := range []string{`$("seats")`, `$("history-tabs")`, `$("history-list")`, `$("history-title")`, `$("history-count")`, "setCenter("} {
+		if !strings.Contains(clear, want) {
+			t.Errorf("clearGameUI does not touch %s", want)
+		}
+	}
+}
