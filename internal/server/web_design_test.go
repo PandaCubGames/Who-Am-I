@@ -491,3 +491,31 @@ func TestPageConfirmsLeaveWhilePicking(t *testing.T) {
 		t.Error("the game_started handler does not clear state.picking")
 	}
 }
+
+// TestPageTableKeepsItsHeightWhilePicking pins the review fix: the table
+// has a minimum height before any seat renders, so the identity prompt
+// cannot collapse over the heading.
+func TestPageTableKeepsItsHeightWhilePicking(t *testing.T) {
+	if !regexp.MustCompile(`(?s)#table\s*\{[^}]*min-height: 440px`).MatchString(pageFile(t, "style.css")) {
+		t.Error("style.css gives #table no min-height for the picking phase")
+	}
+}
+
+// TestPageWrapsLongPlayerNames pins the review fix: a name pill is bound
+// to its seat's width and wraps, so a long name cannot run off a narrow
+// screen or cover the table.
+func TestPageWrapsLongPlayerNames(t *testing.T) {
+	css := pageFile(t, "style.css")
+	m := regexp.MustCompile(`(?s)\.name-pill\s*\{[^}]*\}`).FindString(css)
+	if m == "" {
+		t.Fatal("style.css has no .name-pill rule")
+	}
+	if strings.Contains(m, "nowrap") {
+		t.Error(".name-pill still forbids wrapping (white-space: nowrap)")
+	}
+	for _, want := range []string{"max-width: 100%", "overflow-wrap"} {
+		if !strings.Contains(m, want) {
+			t.Errorf(".name-pill does not contain %q", want)
+		}
+	}
+}
