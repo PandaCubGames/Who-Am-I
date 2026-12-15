@@ -474,3 +474,20 @@ func TestPageClearsTheOldGameUI(t *testing.T) {
 		}
 	}
 }
+
+// TestPageConfirmsLeaveWhilePicking pins the review fix: the Leave
+// confirmation also guards the picking phase, when the server already
+// treats the game as running but game_started has not arrived yet.
+func TestPageConfirmsLeaveWhilePicking(t *testing.T) {
+	js := pageFile(t, "app.js")
+	leave := functionBody(t, js, "leaveRoom")
+	if !strings.Contains(leave, "state.picking") || !strings.Contains(leave, "confirm(") {
+		t.Error("leaveRoom's confirmation does not cover the picking phase (state.picking)")
+	}
+	if !strings.Contains(handlerBody(t, js, "pick_for"), "state.picking = true") {
+		t.Error("the pick_for handler does not set state.picking")
+	}
+	if !strings.Contains(handlerBody(t, js, "game_started"), "state.picking = false") {
+		t.Error("the game_started handler does not clear state.picking")
+	}
+}

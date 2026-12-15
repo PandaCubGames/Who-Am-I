@@ -18,6 +18,7 @@ const state = {
   room: null,     // the latest room_joined/room_update payload
   pending: "",    // which form awaits the server's answer: "create" | "join"
   game: null,     // the running game: players, identities, whose turn
+  picking: false, // between pick_for and game_started the game runs without state.game
   lastGame: null, // the ended game, kept so the table stays readable
   viewing: "",    // whose history tab is selected
   everConnected: false, // whether a hello ever arrived on this connection
@@ -99,6 +100,7 @@ const handlers = {
     $("pick-panel").hidden = false;
     $("turn-pill").hidden = true;
     // A new game is starting: drop whatever the last one rendered.
+    state.picking = true;
     state.lastGame = null;
     state.history = {};
     state.openQuestions = {};
@@ -112,6 +114,7 @@ const handlers = {
     for (const o of d.others) identities[o.player_id] = o.identity;
     state.history = {};
     state.openQuestions = {};
+    state.picking = false;
     state.lastGame = null;
     state.viewing = state.playerID;
     state.game = {
@@ -219,6 +222,7 @@ const handlers = {
     $("vote-controls").hidden = true;
     $("pick-panel").hidden = true;
     $("turn-pill").hidden = true;
+    state.picking = false;
     state.lastGame = state.game;
     state.game = null;
   },
@@ -703,6 +707,7 @@ function resetSession() {
   state.room = null;
   state.pending = "";
   state.game = null;
+  state.picking = false;
   state.lastGame = null;
   state.viewing = "";
   state.history = {};
@@ -722,7 +727,9 @@ function resetSession() {
 // closed socket as the player leaving — and reconnects to the same
 // server for a fresh lobby. No protocol message is sent.
 function leaveRoom() {
-  if (state.game && !confirm("Leave the game? Your seat stays empty until the game ends.")) {
+  // The picking phase counts as a running game: the server already
+  // treats it as one, and leaving can end it for everyone else.
+  if ((state.game || state.picking) && !confirm("Leave the game? Your seat stays empty until the game ends.")) {
     return;
   }
   const old = state.ws;
