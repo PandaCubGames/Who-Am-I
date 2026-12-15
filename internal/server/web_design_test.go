@@ -4,6 +4,7 @@
 package server
 
 import (
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -94,6 +95,92 @@ func TestPageScriptFindsItsElements(t *testing.T) {
 	for id := range ids {
 		if !strings.Contains(html, `id="`+id+`"`) {
 			t.Errorf("app.js reads element %q, but index.html has no id=%q", id, id)
+		}
+	}
+}
+
+// TestPageLoadsTheMockupFonts pins the Google Fonts stylesheet link: the
+// mockup's three families, display=swap, and the non-blocking
+// media="print" + onload swap, placed before style.css.
+func TestPageLoadsTheMockupFonts(t *testing.T) {
+	html := pageFile(t, "index.html")
+	for _, want := range []string{
+		`href="https://fonts.googleapis.com/css2?`,
+		"family=Inter",
+		"family=Space+Grotesk",
+		"family=JetBrains+Mono",
+		"display=swap",
+		`media="print"`,
+		`onload="this.media='all'"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("index.html does not contain %q", want)
+		}
+	}
+	fonts := strings.Index(html, `href="https://fonts.googleapis.com/css2?`)
+	css := strings.Index(html, `href="style.css"`)
+	if css == -1 {
+		t.Fatal(`index.html does not link href="style.css"`)
+	}
+	if fonts == -1 || fonts >= css {
+		t.Errorf("the fonts link (index %d) must come before the style.css link (index %d)", fonts, css)
+	}
+}
+
+// TestPageFontStacksFallBack pins the three font stacks: each names the
+// web font first and ends in a system fallback, so the page renders when
+// Google Fonts cannot be reached.
+func TestPageFontStacksFallBack(t *testing.T) {
+	css := pageFile(t, "style.css")
+	for _, re := range []string{
+		`--font-head:\s*"Space Grotesk",[^;]*sans-serif;`,
+		`--font-body:\s*Inter,[^;]*sans-serif;`,
+		`--font-mono:\s*"JetBrains Mono",[^;]*monospace;`,
+	} {
+		if !regexp.MustCompile(re).MatchString(css) {
+			t.Errorf("style.css does not match %s", re)
+		}
+	}
+}
+
+// TestPageCarriesTheDesignTokens pins the mockup's palette and the touch
+// target size.
+func TestPageCarriesTheDesignTokens(t *testing.T) {
+	css := strings.ToLower(pageFile(t, "style.css"))
+	for _, want := range []string{
+		"#f4f5fa", // page background
+		"#4f46e5", // indigo primary
+		"#ea7a1f", // turn orange
+		"#1e7a46", // yes green
+		"#b42318", // no red
+		"min-height: 44px",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("style.css does not contain %q", want)
+		}
+	}
+}
+
+// TestPageLoadsNothingElseExternal is a guard: apart from Google Fonts,
+// the page loads nothing from another host.
+func TestPageLoadsNothingElseExternal(t *testing.T) {
+	urlRE := regexp.MustCompile(`https?://[^\s"'()<>]+`)
+	for _, name := range []string{"index.html", "style.css", "app.js"} {
+		src := pageFile(t, name)
+		for _, raw := range urlRE.FindAllString(src, -1) {
+			u, err := url.Parse(raw)
+			if err != nil {
+				t.Errorf("%s holds an unparseable URL %q: %v", name, raw, err)
+				continue
+			}
+			if u.Host != "fonts.googleapis.com" && u.Host != "fonts.gstatic.com" {
+				t.Errorf("%s loads from %q; only the Google Fonts hosts are allowed", name, raw)
+			}
+		}
+		for _, bad := range []string{`src="//`, `href="//`} {
+			if strings.Contains(src, bad) {
+				t.Errorf("%s contains a scheme-relative URL (%s)", name, bad)
+			}
 		}
 	}
 }

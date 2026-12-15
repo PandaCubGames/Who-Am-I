@@ -37,3 +37,6 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI: a Pages workflow (`.github/workflows/pages.yml`) deploys `web/` to GitHub Pages on every push to `main` that touches it (first-party actions, SHA-pinned, minimal permissions). The owner enables Pages once: Settings → Pages → Source: GitHub Actions.
 - A Docker image (OpenSpec change `add-docker-image`, issue #23): a multi-stage `Dockerfile` cross-compiles the static server binary (version baked in from `VERSION`) and ships it from distroless, non-root, for `linux/amd64` and `linux/arm64`.
 - CI: a Docker workflow (`.github/workflows/docker-image.yml`) builds the image on every push to `main`, smoke-tests `GET /healthz`, and publishes `ghcr.io/pandacubgames/who-am-i:latest` and `:<commit sha>` with the job's own token — no new secrets, no third-party actions.
+
+### Fixed
+- The bundled web client now follows the approved design mockup's design language — lavender page, white rounded cards, indigo buttons, pill chips, 44px touch targets, and the mockup's fonts (Space Grotesk, Inter, JetBrains Mono) loaded non-blocking from Google Fonts with system fallbacks (#26).

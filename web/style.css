@@ -2,82 +2,126 @@
    Copyright (C) 2026 PandaCubGames */
 
 :root {
-  --ink: #222;
-  --paper: #fafafa;
-  --card: #fff;
-  --line: #ccc;
-  --accent: #2b6cb0;
-  --bad: #b02b2b;
-  --good: #2b8a3e;
+  --page: #F4F5FA;
+  --ink: #1B1E2B;
+  --muted: #4B5066;
+  --line: #E2E4EE;
+  --input-line: #C9CCDA;
+  --primary: #4F46E5;
+  --primary-ink: #312E81;
+  --primary-fill: #EEF0FF;
+  --turn: #EA7A1F;
+  --turn-ink: #8A3B00;
+  --turn-fill: #FFF1E6;
+  --vote-fill: #FFF8F1;
+  --yes: #1E7A46;
+  --no: #B42318;
+  --ok-fill: #E3F6EA;
+  --ok-ink: #11592F;
+  --warn-fill: #FFF4E5;
+  --warn-ink: #7A3E00;
+  --bad-fill: #FEE4E2;
+  --wood: #8F5A2C;
+  --wood-rim: #5E3818;
+  --wood-shadow: #432711;
+  --card-cream: #FFF7D6;
+  --card-cream-line: #E8D48A;
+  --font-head: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-body);
   color: var(--ink);
-  background: var(--paper);
+  background: var(--page);
 }
+
+h1, h2, h3 {
+  font-family: var(--font-head);
+}
+h1 { margin: 0; font-size: 36px; font-weight: 700; letter-spacing: -0.5px; }
+h2 { font-size: 24px; }
 
 header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
   align-items: center;
   justify-content: space-between;
-  padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--line);
-  background: var(--card);
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 0.5rem;
 }
-
-header h1 { margin: 0; font-size: 1.2rem; }
 
 .chip {
   font-size: 0.8rem;
   padding: 0.15rem 0.6rem;
-  border-radius: 1rem;
-  border: 1px solid var(--line);
+  border-radius: 999px;
+  border: 1px solid var(--input-line);
 }
-.chip[data-state="connected"] { color: var(--good); border-color: var(--good); }
+.chip[data-state="connected"] { color: var(--ok-ink); border-color: var(--ok-ink); }
 .chip[data-state="connecting"] { color: var(--ink); }
-.chip[data-state="disconnected"] { color: var(--bad); border-color: var(--bad); }
+.chip[data-state="disconnected"] { color: var(--no); border-color: var(--no); }
 
-main { max-width: 42rem; margin: 0 auto; padding: 1rem; }
+main {
+  max-width: 960px;
+  margin: 0 auto 4rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 28px;
+}
 
 section h2 { margin-top: 0; }
 
-label { display: block; margin: 0.5rem 0; }
+label { display: block; margin: 0.5rem 0; font-size: 14px; font-weight: 600; }
 input {
   display: block;
   width: 100%;
-  padding: 0.4rem;
-  margin-top: 0.2rem;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  font: inherit;
+  min-height: 44px;
+  margin-top: 0.3rem;
+  border: 1px solid var(--input-line);
+  border-radius: 10px;
+  padding: 0 14px;
+  font: 16px var(--font-body);
 }
 
 button {
   margin-top: 0.5rem;
-  padding: 0.4rem 1rem;
+  min-height: 44px;
+  padding: 0 20px;
   font: inherit;
+  font-weight: 600;
   color: #fff;
-  background: var(--accent);
-  border: none;
-  border-radius: 4px;
+  background: var(--primary);
+  border: 0;
+  border-radius: 10px;
   cursor: pointer;
 }
-button:disabled { background: var(--line); cursor: default; }
+button:disabled { background: var(--input-line); cursor: default; }
+button.secondary {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--input-line);
+}
 
-.field-error { color: var(--bad); font-size: 0.9rem; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.field-error { color: var(--no); font-size: 0.9rem; }
 
 #lobby-forms { display: flex; gap: 1rem; flex-wrap: wrap; }
 #lobby-forms form {
   flex: 1 1 15rem;
-  padding: 0.8rem;
-  background: var(--card);
+  padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 12px;
 }
+
+#join-code { font-family: var(--font-mono); font-weight: 600; letter-spacing: 4px; text-transform: uppercase; }
 
 #room-list { list-style: none; padding: 0; }
 #room-list li {
@@ -86,22 +130,20 @@ button:disabled { background: var(--line); cursor: default; }
   align-items: center;
   padding: 0.4rem 0.6rem;
   margin: 0.3rem 0;
-  background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: 12px;
 }
-#room-list .code { font-family: monospace; font-weight: bold; }
+#room-list .code { font-family: var(--font-mono); font-weight: 600; }
 #room-list button { margin: 0 0 0 auto; }
 
-#room-code { font-family: monospace; letter-spacing: 0.2em; }
+#room-code { font-family: var(--font-mono); letter-spacing: 0.2em; }
 
 #roster { list-style: none; padding: 0; }
 #roster li {
   padding: 0.4rem 0.6rem;
   margin: 0.3rem 0;
-  background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: 12px;
 }
 #roster .host::after { content: " ⭐ host"; font-size: 0.85rem; }
 #roster .disconnected { opacity: 0.5; }
@@ -111,24 +153,22 @@ button:disabled { background: var(--line); cursor: default; }
 #cards li {
   width: 9rem;
   padding: 0.6rem;
-  background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 12px;
   text-align: center;
   cursor: pointer;
 }
-#cards li.turn { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+#cards li.turn { border-color: var(--turn); box-shadow: 0 0 0 2px var(--turn); }
 #cards li.done { opacity: 0.6; }
 #cards .identity { display: block; font-weight: bold; min-height: 1.2em; }
-#cards .who { display: block; font-size: 0.85rem; color: #555; }
+#cards .who { display: block; font-size: 0.85rem; color: var(--muted); }
 
 #table-center {
   min-height: 2.5rem;
   margin: 1rem 0;
   padding: 0.8rem;
-  background: var(--card);
   border: 1px dashed var(--line);
-  border-radius: 6px;
+  border-radius: 12px;
 }
 
 #vote-controls button { margin-right: 0.5rem; }
@@ -136,18 +176,21 @@ button:disabled { background: var(--line); cursor: default; }
 #history {
   margin-top: 1rem;
   padding: 0.8rem;
-  background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 12px;
 }
 #history-list { list-style: none; padding: 0; }
-#history-list li { padding: 0.25rem 0; border-bottom: 1px solid var(--paper); }
+#history-list li { padding: 0.25rem 0; border-bottom: 1px solid var(--page); }
 
 #game-over {
   margin-top: 1rem;
   padding: 0.8rem;
   font-weight: bold;
-  background: var(--card);
-  border: 2px solid var(--accent);
-  border-radius: 6px;
+  background: var(--primary-fill);
+  border: 2px solid var(--primary);
+  border-radius: 12px;
+}
+
+@media (max-width: 600px) {
+  main { padding: 16px; }
 }

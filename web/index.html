@@ -8,6 +8,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Who Am I?</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -43,7 +46,7 @@
         <h3>Open rooms</h3>
         <form id="find-form">
           <input id="find-query" placeholder="room name or code">
-          <button type="submit">Find rooms</button>
+          <button type="submit" class="secondary">Find rooms</button>
         </form>
         <ul id="room-list"></ul>
       </section>
@@ -106,7 +109,7 @@
     <section id="disconnected" hidden>
       <h2>Disconnected</h2>
       <p>The connection to the server closed. Your seat does not survive a drop yet — reload to rejoin with a new seat.</p>
-      <button id="reload-button">Reload</button>
+      <button id="reload-button" class="secondary">Reload</button>
     </section>
   </main>
 
