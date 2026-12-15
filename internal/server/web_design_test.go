@@ -332,3 +332,32 @@ func TestGameMessagesCarryWhatThePageReads(t *testing.T) {
 		wantMessage(t, ctx, tb.conns[0], protocol.TypeGuessMade),
 		"guess_id", "player_id", "guess")
 }
+
+// TestPageMarksTheTurnInOrange pins the orange ring on the current
+// player's avatar and the turn pill, and that a turn no longer clears
+// the middle of the table.
+func TestPageMarksTheTurnInOrange(t *testing.T) {
+	css := strings.ToLower(pageFile(t, "style.css"))
+	for _, re := range []string{
+		`--turn:\s*#ea7a1f`,
+		`(?s)\.seat\.turn \.avatar\s*\{[^}]*var\(--turn\)`,
+	} {
+		if !regexp.MustCompile(re).MatchString(css) {
+			t.Errorf("style.css does not match %s", re)
+		}
+	}
+	if !strings.Contains(pageFile(t, "index.html"), `id="turn-pill"`) {
+		t.Error(`index.html does not contain id="turn-pill"`)
+	}
+	turn := functionBody(t, pageFile(t, "app.js"), "renderTurn")
+	for _, want := range []string{`"Your turn"`, `" is asking"`} {
+		if !strings.Contains(turn, want) {
+			t.Errorf("renderTurn does not contain %q", want)
+		}
+	}
+	for _, bad := range []string{"setCenter(", "table-center"} {
+		if strings.Contains(turn, bad) {
+			t.Errorf("renderTurn still writes the middle of the table (%s)", bad)
+		}
+	}
+}

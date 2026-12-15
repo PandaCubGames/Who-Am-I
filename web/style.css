@@ -282,6 +282,20 @@ button.secondary {
 }
 .seat.done .seat-card { outline: 2px solid var(--yes); }
 .seat.away { opacity: 0.5; }
+.seat.turn .avatar { box-shadow: 0 0 0 3px #fff, 0 0 0 7px var(--turn); }
+.seat.turn .name-pill { border-color: var(--turn); }
+
+.turn-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--turn-fill);
+  color: var(--turn-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
 
 #table.crowded .seat { width: 84px; }
 #table.crowded .avatar { width: 44px; height: 44px; font-size: 16px; }

@@ -97,6 +97,7 @@ const handlers = {
     $("game-room-name").textContent = state.room ? state.room.name : "";
     $("pick-label").textContent = "Pick an identity for " + nameOf(d.player_id) + " — an identity everyone knows:";
     $("pick-panel").hidden = false;
+    $("turn-pill").hidden = true;
     setCenter("Picking identities", "Everyone is picking identities…", "");
   },
 
@@ -199,6 +200,7 @@ const handlers = {
     $("turn-controls").hidden = true;
     $("vote-controls").hidden = true;
     $("pick-panel").hidden = true;
+    $("turn-pill").hidden = true;
     state.game = null;
   },
 };
@@ -485,14 +487,16 @@ function renderCards() {
   });
 }
 
-// renderTurn shows the ask-and-guess controls only on the own turn.
+// renderTurn sets the turn pill and shows the ask-and-guess controls
+// only on the own turn. It leaves the middle of the table alone, so the
+// last result stays readable.
 function renderTurn() {
   const g = state.game;
   if (!g) return;
+  const pill = $("turn-pill");
+  pill.textContent = g.turn === state.playerID ? "Your turn" : nameOf(g.turn) + " is asking";
+  pill.hidden = false;
   $("turn-controls").hidden = g.turn !== state.playerID;
-  if (g.turn === state.playerID) {
-    setCenter("Around the table", "Your turn: ask a yes/no question, or guess who you are.", "");
-  }
 }
 
 // renderVoteButtons offers one button per allowed vote on the open
@@ -617,7 +621,7 @@ function resetSession() {
   state.viewing = "";
   state.history = {};
   state.openQuestions = {};
-  for (const id of ["vote-controls", "turn-controls", "pick-panel", "game-over"]) {
+  for (const id of ["vote-controls", "turn-controls", "pick-panel", "game-over", "turn-pill"]) {
     $(id).hidden = true;
   }
   clearErrors();
