@@ -33,6 +33,9 @@
 
 * { box-sizing: border-box; }
 
+/* A display rule on a class would otherwise beat the hidden attribute. */
+[hidden] { display: none !important; }
+
 body {
   margin: 0;
   font-family: var(--font-body);
