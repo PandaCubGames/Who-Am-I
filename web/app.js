@@ -315,6 +315,7 @@ function renderRoomList(rooms) {
         $("join-password").focus();
         fieldError("join-error", "This room asks for a password.");
       } else {
+        $("join-password").value = "";
         $("join-form").requestSubmit();
       }
     });
@@ -691,6 +692,10 @@ function resetSession() {
   for (const id of ["vote-controls", "turn-controls", "pick-panel", "game-over", "turn-pill"]) {
     $(id).hidden = true;
   }
+  // A password typed for one room must never travel to another room or,
+  // after a server switch, to another server.
+  $("join-password").value = "";
+  $("create-password").value = "";
   clearErrors();
 }
 

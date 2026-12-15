@@ -437,3 +437,20 @@ func TestPageHistoryIsAlwaysVisible(t *testing.T) {
 		t.Error("style.css does not highlight the selected history tab with var(--primary)")
 	}
 }
+
+// TestPageDropsStalePasswords pins the P1 review fix on PR #27: a reset
+// session clears both password fields, and joining a public room from
+// the list never carries a previously typed password.
+func TestPageDropsStalePasswords(t *testing.T) {
+	js := pageFile(t, "app.js")
+	reset := functionBody(t, js, "resetSession")
+	for _, want := range []string{`$("join-password").value = ""`, `$("create-password").value = ""`} {
+		if !strings.Contains(reset, want) {
+			t.Errorf("resetSession does not contain %q", want)
+		}
+	}
+	list := functionBody(t, js, "renderRoomList")
+	if !strings.Contains(list, `$("join-password").value = ""`) {
+		t.Error("renderRoomList does not clear join-password before joining a public room from the list")
+	}
+}
