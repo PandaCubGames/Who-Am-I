@@ -361,3 +361,44 @@ func TestPageMarksTheTurnInOrange(t *testing.T) {
 		}
 	}
 }
+
+// TestPageVotePanel pins the "Your vote" panel: its markup inside
+// vote-controls, the colored buttons, and the asker's-card hint texts.
+func TestPageVotePanel(t *testing.T) {
+	html := pageFile(t, "index.html")
+	start := strings.Index(html, `id="vote-controls"`)
+	end := strings.Index(html, `id="turn-controls"`)
+	if start == -1 || end == -1 || start >= end {
+		t.Fatalf("vote-controls (index %d) must come before turn-controls (index %d)", start, end)
+	}
+	for _, want := range []string{"Your vote", `id="vote-question"`, `id="vote-hint"`, `id="vote-buttons"`} {
+		i := strings.Index(html, want)
+		if i <= start || i >= end {
+			t.Errorf("%q is not inside the vote-controls panel (index %d, panel %d..%d)", want, i, start, end)
+		}
+	}
+	css := pageFile(t, "style.css")
+	for _, re := range []string{
+		`(?s)\.vote-yes\s*\{[^}]*var\(--yes\)`,
+		`(?s)\.vote-no\s*\{[^}]*var\(--no\)`,
+	} {
+		if !regexp.MustCompile(re).MatchString(css) {
+			t.Errorf("style.css does not match %s", re)
+		}
+	}
+	if !strings.Contains(css, "min-height: 52px") {
+		t.Error("style.css does not give the vote buttons min-height: 52px")
+	}
+	js := pageFile(t, "app.js")
+	votePanel := functionBody(t, js, "renderVoteButtons")
+	for _, want := range []string{`"vote-yes"`, `"vote-no"`, `"vote-not-sure"`} {
+		if !strings.Contains(votePanel, want) {
+			t.Errorf("renderVoteButtons does not contain %q", want)
+		}
+	}
+	for _, want := range []string{`'s card: `, `. Answer for them.`, `. Is the guess right?`} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js does not contain %q", want)
+		}
+	}
+}

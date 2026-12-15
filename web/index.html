@@ -85,7 +85,12 @@
         <ul id="seats"></ul>
       </div>
       <p class="hint">The server never sends your own identity, so your card shows a question mark until you guess right or the game ends.</p>
-      <div id="vote-controls" hidden></div>
+      <div id="vote-controls" hidden>
+        <span class="vote-label">Your vote</span>
+        <p id="vote-question"></p>
+        <p id="vote-hint"></p>
+        <div id="vote-buttons"></div>
+      </div>
       <div id="turn-controls" hidden>
         <form id="ask-form">
           <input id="ask-text" maxlength="200" placeholder="Ask a yes/no question…">

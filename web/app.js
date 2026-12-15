@@ -138,7 +138,10 @@ const handlers = {
     state.openQuestions[d.question_id] = entry;
     historyOf(d.asker).push(entry);
     if (d.asker !== state.playerID) {
-      renderVoteButtons({ question_id: d.question_id }, ["yes", "no", "not_sure"]);
+      const identity = state.game ? state.game.identities[d.asker] : "";
+      renderVoteButtons({ question_id: d.question_id }, ["yes", "no", "not_sure"],
+        nameOf(d.asker) + " asks: “" + d.text + "”",
+        identity ? "You can see " + nameOf(d.asker) + "'s card: " + identity + ". Answer for them." : "");
     }
   },
 
@@ -159,7 +162,10 @@ const handlers = {
     $("turn-controls").hidden = true;
     historyOf(d.player_id).push({ kind: "guess", guess: d.guess, correct: null });
     if (d.player_id !== state.playerID) {
-      renderVoteButtons({ guess_id: d.guess_id }, ["yes", "no"]);
+      const identity = state.game ? state.game.identities[d.player_id] : "";
+      renderVoteButtons({ guess_id: d.guess_id }, ["yes", "no"],
+        nameOf(d.player_id) + " guesses: “" + d.guess + "”",
+        identity ? "You can see " + nameOf(d.player_id) + "'s card: " + identity + ". Is the guess right?" : "");
     }
   },
 
@@ -499,21 +505,29 @@ function renderTurn() {
   $("turn-controls").hidden = g.turn !== state.playerID;
 }
 
-// renderVoteButtons offers one button per allowed vote on the open
-// question or guess; the chosen vote is sent once and the buttons close.
-function renderVoteButtons(target, votes) {
+// renderVoteButtons fills the "Your vote" panel — the question or guess,
+// the asker's-card hint, and one button per allowed vote on the open
+// question or guess; the chosen vote is sent once and the panel closes.
+function renderVoteButtons(target, votes, question, hint) {
   const box = $("vote-controls");
-  box.textContent = "";
+  $("vote-question").textContent = question || "";
+  const hintLine = $("vote-hint");
+  hintLine.textContent = hint || "";
+  hintLine.hidden = !hint;
+  const buttons = $("vote-buttons");
+  buttons.textContent = "";
   const labels = { yes: "Yes", no: "No", not_sure: "Not sure" };
+  const classes = { yes: "vote-yes", no: "vote-no", not_sure: "vote-not-sure" };
   for (const v of votes) {
     const btn = document.createElement("button");
     btn.type = "button";
+    btn.className = classes[v];
     btn.textContent = labels[v];
     btn.addEventListener("click", () => {
       sendMsg("vote", { ...target, vote: v });
       box.hidden = true;
     });
-    box.appendChild(btn);
+    buttons.appendChild(btn);
   }
   box.hidden = false;
 }
