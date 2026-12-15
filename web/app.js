@@ -83,6 +83,7 @@ const handlers = {
   room_update(d) {
     state.room = { ...state.room, ...d };
     renderWaitingRoom();
+    renderCards();
   },
 
   error(d) {
@@ -96,7 +97,7 @@ const handlers = {
     $("game-room-name").textContent = state.room ? state.room.name : "";
     $("pick-label").textContent = "Pick an identity for " + nameOf(d.player_id) + " — an identity everyone knows:";
     $("pick-panel").hidden = false;
-    $("table-center").textContent = "Everyone is picking identities…";
+    setCenter("Picking identities", "Everyone is picking identities…", "");
   },
 
   game_started(d) {
@@ -114,7 +115,8 @@ const handlers = {
     };
     $("pick-panel").hidden = true;
     $("game-over").hidden = true;
-    $("table-center").textContent = "The game is on. " + nameOf(d.turn) + " goes first.";
+    setCenter("Around the table", "The game is on",
+      d.turn === state.playerID ? "You ask first" : nameOf(d.turn) + " asks first");
     show("game");
     renderCards();
     renderTurn();
@@ -128,7 +130,8 @@ const handlers = {
   },
 
   question_asked(d) {
-    $("table-center").textContent = nameOf(d.asker) + " asks: “" + d.text + "”";
+    setCenter(d.asker === state.playerID ? "You ask" : nameOf(d.asker) + " asks",
+      "“" + d.text + "”", "Waiting for everyone to vote");
     $("turn-controls").hidden = true;
     const entry = { kind: "question", text: d.text, tally: null };
     state.openQuestions[d.question_id] = entry;
@@ -140,9 +143,9 @@ const handlers = {
 
   votes(d) {
     $("vote-controls").hidden = true;
-    $("table-center").textContent = nameOf(d.asker) + "’s question: " +
-      d.tally.yes + " yes · " + d.tally.no + " no · " + d.tally.not_sure + " not sure";
     const entry = state.openQuestions[d.question_id];
+    setCenter(nameOf(d.asker) + " asked", entry ? "“" + entry.text + "”" : "",
+      d.tally.yes + " yes · " + d.tally.no + " no · " + d.tally.not_sure + " not sure");
     if (entry) {
       entry.tally = d.tally;
       delete state.openQuestions[d.question_id];
@@ -150,7 +153,8 @@ const handlers = {
   },
 
   guess_made(d) {
-    $("table-center").textContent = nameOf(d.player_id) + " guesses they are “" + d.guess + "”";
+    setCenter(d.player_id === state.playerID ? "You guess" : nameOf(d.player_id) + " guesses",
+      "“" + d.guess + "”", "Waiting for everyone to vote");
     $("turn-controls").hidden = true;
     historyOf(d.player_id).push({ kind: "guess", guess: d.guess, correct: null });
     if (d.player_id !== state.playerID) {
@@ -165,10 +169,8 @@ const handlers = {
       open.correct = d.correct;
       open.tally = d.tally;
     }
-    const who = nameOf(d.player_id);
-    const verdict = d.correct ? "right" : "wrong";
-    $("table-center").textContent = who + "’s guess “" + d.guess + "” was " + verdict +
-      " (" + d.tally.yes + " yes · " + d.tally.no + " no)";
+    setCenter(nameOf(d.player_id) + " guessed", "“" + d.guess + "”",
+      (d.correct ? "Right!" : "Wrong") + " (" + d.tally.yes + " yes · " + d.tally.no + " no)");
     if (state.game && d.correct) {
       state.game.done[d.player_id] = true;
       if (d.player_id === state.playerID && d.identity) {
@@ -181,11 +183,11 @@ const handlers = {
   game_ended(d) {
     const over = $("game-over");
     over.hidden = false;
-    if (d.reason === "player_left") {
-      over.textContent = "The game ended because " + nameOf(d.player_id) + " left.";
-    } else {
-      over.textContent = "The game is over — everyone has guessed who they are!";
-    }
+    const sentence = d.reason === "player_left"
+      ? "The game ended because " + nameOf(d.player_id) + " left."
+      : "The game is over — everyone has guessed who they are!";
+    over.textContent = sentence;
+    setCenter("Game over", sentence, "");
     const back = document.createElement("button");
     back.type = "button";
     back.textContent = "Back to the room";
@@ -376,32 +378,111 @@ $("start-button").addEventListener("click", () => {
 
 // --- Game table ---------------------------------------------------------
 
-// renderCards draws one card per player in seat order: everyone else's
-// identity as the server sent it, the own card as "?" — the server never
-// sent our identity, so there is nothing to leak.
+// Avatar colors by seat index, the same for every player. The first
+// four are the mockup's; the rest cover tables of 5 to 8.
+const AVATAR_COLORS = [
+  ["#4F46E5", "#FFFFFF"],
+  ["#F2B8A2", "#1B1E2B"],
+  ["#9ED9C3", "#1B1E2B"],
+  ["#F7D07A", "#1B1E2B"],
+  ["#C4B5FD", "#1B1E2B"],
+  ["#93C5FD", "#1B1E2B"],
+  ["#FDA4AF", "#1B1E2B"],
+  ["#BEF264", "#1B1E2B"],
+];
+
+// seatPosition places seat j of n on the table's ellipse, in percent.
+// j is the seat's offset from the own seat (0 = own); angle π/2 is the
+// bottom of the screen, so the own seat sits at the bottom and the next
+// players go clockwise.
+function seatPosition(j, n) {
+  const a = Math.PI / 2 + (j * 2 * Math.PI) / n;
+  return { left: 50 + 38 * Math.cos(a), top: 50 + 34 * Math.sin(a) };
+}
+
+// tableHeight grows the table with the player count, so seats never meet.
+function tableHeight(n) {
+  if (n <= 4) return 440;
+  if (n <= 6) return 520;
+  if (n <= 8) return 640;
+  return 640 + 60 * (n - 8);
+}
+
+function initialOf(name) {
+  const first = Array.from(name || "?")[0] || "?";
+  return first.toUpperCase();
+}
+
+function avatarColor(index) {
+  return AVATAR_COLORS[index % AVATAR_COLORS.length];
+}
+
+// setCenter writes the three lines in the middle of the table; an empty
+// string hides that line.
+function setCenter(title, main, answer) {
+  const parts = { "table-title": title, "table-question": main, "table-answer": answer };
+  for (const id of Object.keys(parts)) {
+    const el = $(id);
+    el.textContent = parts[id];
+    el.hidden = !parts[id];
+  }
+}
+
+// renderCards seats one player per <li> around the table in seat order,
+// the own seat at the bottom: everyone else's identity as the server
+// sent it, the own card as "?" — the server never sent our identity, so
+// there is nothing to leak.
 function renderCards() {
   const g = state.game;
   if (!g) return;
-  const ul = $("cards");
+  const n = g.players.length;
+  $("table").style.height = tableHeight(n) + "px";
+  $("table").classList.toggle("crowded", n > 8);
+  const ul = $("seats");
   ul.textContent = "";
-  for (const p of g.players) {
+  const ownIndex = Math.max(0, g.players.findIndex((p) => p.player_id === state.playerID));
+  g.players.forEach((p, i) => {
+    const j = (i - ownIndex + n) % n;
     const li = document.createElement("li");
-    const identity = document.createElement("span");
-    identity.className = "identity";
+    li.className = "seat";
+    const pos = seatPosition(j, n);
+    li.style.left = pos.left + "%";
+    li.style.top = pos.top + "%";
+    li.style.setProperty("--tilt", [-2, 3, -3, 2][j % 4] + "deg");
+
+    const card = document.createElement("span");
+    card.className = "seat-card";
     if (p.player_id === state.playerID) {
-      identity.textContent = g.ownIdentity || "?";
+      li.classList.add("own");
+      card.textContent = g.ownIdentity || "?";
     } else {
-      identity.textContent = g.identities[p.player_id] || "?";
+      card.textContent = g.identities[p.player_id] || "?";
     }
-    const who = document.createElement("span");
-    who.className = "who";
-    who.textContent = p.name + (p.player_id === state.playerID ? " (you)" : "");
-    li.append(identity, who);
+
+    const avatar = document.createElement("span");
+    avatar.className = "avatar";
+    avatar.textContent = initialOf(p.name);
+    const colors = avatarColor(i);
+    avatar.style.background = colors[0];
+    avatar.style.color = colors[1];
+
+    const seat = state.room && state.room.players.find((r) => r.player_id === p.player_id);
+    const away = !!seat && seat.connected === false;
+    const pill = document.createElement("button");
+    pill.type = "button";
+    pill.className = "name-pill";
+    pill.textContent = away ? p.name + " (left)" : p.name + (p.player_id === state.playerID ? " (you)" : "");
+    pill.setAttribute("aria-label", "Show " + p.name + "'s question history");
+    pill.addEventListener("click", () => {
+      // Task 6.1 wires this to the history tabs.
+    });
+
     if (p.player_id === g.turn) li.classList.add("turn");
     if (g.done[p.player_id]) li.classList.add("done");
-    li.addEventListener("click", () => showHistory(p.player_id));
+    if (away) li.classList.add("away");
+    li.append(card, avatar, pill);
     ul.appendChild(li);
-  }
+  });
 }
 
 // renderTurn shows the ask-and-guess controls only on the own turn.
@@ -410,7 +491,7 @@ function renderTurn() {
   if (!g) return;
   $("turn-controls").hidden = g.turn !== state.playerID;
   if (g.turn === state.playerID) {
-    $("table-center").textContent = "Your turn: ask a yes/no question, or guess who you are.";
+    setCenter("Around the table", "Your turn: ask a yes/no question, or guess who you are.", "");
   }
 }
 
@@ -477,7 +558,7 @@ $("pick-form").addEventListener("submit", (ev) => {
   }
   sendMsg("pick_identity", { identity });
   $("pick-text").value = "";
-  $("table-center").textContent = "Waiting for the others to pick…";
+  setCenter("Picking identities", "Waiting for the others to pick…", "");
 });
 
 $("ask-form").addEventListener("submit", (ev) => {

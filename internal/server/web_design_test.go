@@ -4,11 +4,16 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/PandaCubGames/Who-Am-I/internal/protocol"
 	"github.com/PandaCubGames/Who-Am-I/web"
 )
 
@@ -241,4 +246,89 @@ func TestPageLeaveSendsNoMessage(t *testing.T) {
 	if !strings.Contains(functionBody(t, js, "connect"), "ws !== state.ws") {
 		t.Error("connect's listeners do not ignore a socket that is no longer current")
 	}
+}
+
+// TestPageDrawsTheRoundTable pins the table markup and the geometry
+// helpers the seats hang on.
+func TestPageDrawsTheRoundTable(t *testing.T) {
+	html := pageFile(t, "index.html")
+	for _, want := range []string{
+		`id="table"`, `class="table-top"`, `id="table-center"`,
+		`id="table-title"`, `id="table-question"`, `id="table-answer"`, `id="seats"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("index.html does not contain %q", want)
+		}
+	}
+	if strings.Contains(html, `id="cards"`) {
+		t.Error("index.html still holds the old flat card row (id=\"cards\")")
+	}
+	js := pageFile(t, "app.js")
+	for _, want := range []string{"function seatPosition(j, n)", "function tableHeight(n)", "function setCenter("} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js does not contain %q", want)
+		}
+	}
+	css := pageFile(t, "style.css")
+	if !regexp.MustCompile(`(?s)\.table-top\s*\{[^}]*var\(--wood\)`).MatchString(css) {
+		t.Error("style.css does not draw .table-top with var(--wood)")
+	}
+	if !strings.Contains(css, ".seat.own .seat-card") {
+		t.Error("style.css does not style the own seat's card (.seat.own .seat-card)")
+	}
+}
+
+// TestGameMessagesCarryWhatThePageReads pins the raw JSON keys the table,
+// the vote panel and the history read from the game messages. It passes
+// on today's server and guards the page's wire contract.
+func TestGameMessagesCarryWhatThePageReads(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ts := httptest.NewServer(New(":0").Handler())
+	defer ts.Close()
+
+	tb := seatPlayers(t, ctx, ts, 2)
+	sendMessage(t, ctx, tb.conns[0], protocol.TypeStartGame, map[string]string{})
+	for _, conn := range tb.conns {
+		var pick protocol.PickForData
+		decodeInto(t, wantMessage(t, ctx, conn, protocol.TypePickFor), &pick)
+		sendMessage(t, ctx, conn, protocol.TypePickIdentity,
+			map[string]string{"identity": "identity-of-" + pick.PlayerID})
+	}
+	started := wantKeys(t, "game_started",
+		wantMessage(t, ctx, tb.conns[0], protocol.TypeGameStarted),
+		"players", "others", "turn")
+	wantMessage(t, ctx, tb.conns[1], protocol.TypeGameStarted)
+	var others []json.RawMessage
+	if err := json.Unmarshal(started["others"], &others); err != nil || len(others) == 0 {
+		t.Fatalf("game_started others: %v (%s)", err, started["others"])
+	}
+	wantKeys(t, "game_started others[0]", others[0], "player_id", "identity")
+
+	// The first seat asks; the other voter sees the question.
+	sendMessage(t, ctx, tb.conns[0], protocol.TypeAsk, map[string]string{"text": "Am I real?"})
+	asked := wantKeys(t, "question_asked",
+		wantMessage(t, ctx, tb.conns[1], protocol.TypeQuestionAsked),
+		"question_id", "asker", "text")
+	wantMessage(t, ctx, tb.conns[0], protocol.TypeQuestionAsked)
+	var questionID string
+	if err := json.Unmarshal(asked["question_id"], &questionID); err != nil {
+		t.Fatalf("question_asked question_id: %v", err)
+	}
+
+	sendMessage(t, ctx, tb.conns[1], protocol.TypeVote,
+		map[string]string{"question_id": questionID, "vote": "yes"})
+	votes := wantKeys(t, "votes",
+		wantMessage(t, ctx, tb.conns[1], protocol.TypeVotes),
+		"question_id", "asker", "tally")
+	wantKeys(t, "votes tally", votes["tally"], "yes", "no", "not_sure")
+	wantMessage(t, ctx, tb.conns[0], protocol.TypeVotes)
+	wantMessage(t, ctx, tb.conns[0], protocol.TypeTurn)
+	wantMessage(t, ctx, tb.conns[1], protocol.TypeTurn)
+
+	// The second seat guesses; the other player sees the guess.
+	sendMessage(t, ctx, tb.conns[1], protocol.TypeGuess, map[string]string{"name": "Nobody at all"})
+	wantKeys(t, "guess_made",
+		wantMessage(t, ctx, tb.conns[0], protocol.TypeGuessMade),
+		"guess_id", "player_id", "guess")
 }

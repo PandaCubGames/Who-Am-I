@@ -72,8 +72,16 @@
     <!-- The game table. -->
     <section id="game" hidden>
       <h2 id="game-room-name"></h2>
-      <ul id="cards"></ul>
-      <div id="table-center"></div>
+      <div id="table">
+        <div class="table-top" aria-hidden="true"></div>
+        <div id="table-center">
+          <span id="table-title"></span>
+          <span id="table-question"></span>
+          <span id="table-answer"></span>
+        </div>
+        <ul id="seats"></ul>
+      </div>
+      <p class="hint">The server never sends your own identity, so your card shows a question mark until you guess right or the game ends.</p>
       <div id="vote-controls" hidden></div>
       <div id="turn-controls" hidden>
         <form id="ask-form">
