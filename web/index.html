@@ -8,6 +8,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Who Am I?</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -43,7 +46,7 @@
         <h3>Open rooms</h3>
         <form id="find-form">
           <input id="find-query" placeholder="room name or code">
-          <button type="submit">Find rooms</button>
+          <button type="submit" class="secondary">Find rooms</button>
         </form>
         <ul id="room-list"></ul>
       </section>
@@ -52,19 +55,42 @@
 
     <!-- The waiting room: the code to share, the roster, the host's start. -->
     <section id="waiting" hidden>
-      <h2>Room <span id="room-code"></span></h2>
+      <div class="heading-row">
+        <h2>Waiting room</h2>
+        <span id="room-code"></span>
+      </div>
       <p id="room-name"></p>
+      <p class="hint">Share the code. The game starts when the host presses Start.</p>
       <ul id="roster"></ul>
-      <button id="start-button" hidden>Start the game</button>
+      <div class="buttons-row">
+        <button id="start-button" hidden>Start the game</button>
+        <button type="button" id="leave-room-button" class="secondary">Leave</button>
+      </div>
       <p class="field-error" id="start-error" hidden></p>
     </section>
 
     <!-- The game table. -->
     <section id="game" hidden>
-      <h2 id="game-room-name"></h2>
-      <ul id="cards"></ul>
-      <div id="table-center"></div>
-      <div id="vote-controls" hidden></div>
+      <div class="heading-row">
+        <h2 id="game-room-name"></h2>
+        <span id="turn-pill" class="turn-pill" hidden></span>
+      </div>
+      <div id="table">
+        <div class="table-top" aria-hidden="true"></div>
+        <div id="table-center">
+          <span id="table-title"></span>
+          <span id="table-question"></span>
+          <span id="table-answer"></span>
+        </div>
+        <ul id="seats"></ul>
+      </div>
+      <p class="hint">The server never sends your own identity, so your card shows a question mark until you guess right or the game ends.</p>
+      <div id="vote-controls" hidden>
+        <span class="vote-label">Your vote</span>
+        <p id="vote-question"></p>
+        <p id="vote-hint"></p>
+        <div id="vote-buttons"></div>
+      </div>
       <div id="turn-controls" hidden>
         <form id="ask-form">
           <input id="ask-text" maxlength="200" placeholder="Ask a yes/no question…">
@@ -84,12 +110,18 @@
         </form>
         <p class="field-error" id="pick-error" hidden></p>
       </div>
-      <section id="history" hidden>
-        <h3 id="history-title"></h3>
-        <ul id="history-list"></ul>
-        <button id="history-close">Close</button>
+      <section id="history">
+        <h3>Question history</h3>
+        <p class="hint">Click a player's name, at the table or here, to see their questions.</p>
+        <div id="history-tabs" role="tablist"></div>
+        <div id="history-detail">
+          <h4 id="history-title"></h4>
+          <span id="history-count"></span>
+          <ul id="history-list"></ul>
+        </div>
       </section>
       <div id="game-over" hidden></div>
+      <button type="button" id="leave-game-button" class="secondary">Leave game</button>
     </section>
 
     <!-- Shown when the page is not served by a game server. -->
@@ -106,7 +138,7 @@
     <section id="disconnected" hidden>
       <h2>Disconnected</h2>
       <p>The connection to the server closed. Your seat does not survive a drop yet — reload to rejoin with a new seat.</p>
-      <button id="reload-button">Reload</button>
+      <button id="reload-button" class="secondary">Reload</button>
     </section>
   </main>
 

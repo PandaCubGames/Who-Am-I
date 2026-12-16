@@ -13,10 +13,14 @@ const PROTOCOL_VERSION = 1;
 
 const state = {
   ws: null,
+  url: "",        // the WebSocket URL of the current connection
   playerID: "",   // our seat, from room_joined
   room: null,     // the latest room_joined/room_update payload
   pending: "",    // which form awaits the server's answer: "create" | "join"
   game: null,     // the running game: players, identities, whose turn
+  picking: false, // between pick_for and game_started the game runs without state.game
+  lastGame: null, // the ended game, kept so the table stays readable
+  viewing: "",    // whose history tab is selected
   everConnected: false, // whether a hello ever arrived on this connection
   history: {},    // per-player history, rebuilt from the message stream
   openQuestions: {}, // question_id -> its history entry, until votes land
@@ -60,7 +64,7 @@ function sendMsg(type, data) {
 const handlers = {
   hello(d) {
     state.everConnected = true;
-    setChip("connected", "connected · v" + d.protocol);
+    setChip("connected", "Connected · protocol v" + d.protocol + (d.server ? " · server " + d.server : ""));
     show("lobby");
   },
 
@@ -80,6 +84,7 @@ const handlers = {
   room_update(d) {
     state.room = { ...state.room, ...d };
     renderWaitingRoom();
+    renderCards();
   },
 
   error(d) {
@@ -93,7 +98,15 @@ const handlers = {
     $("game-room-name").textContent = state.room ? state.room.name : "";
     $("pick-label").textContent = "Pick an identity for " + nameOf(d.player_id) + " — an identity everyone knows:";
     $("pick-panel").hidden = false;
-    $("table-center").textContent = "Everyone is picking identities…";
+    $("turn-pill").hidden = true;
+    // A new game is starting: drop whatever the last one rendered.
+    state.picking = true;
+    state.lastGame = null;
+    state.history = {};
+    state.openQuestions = {};
+    state.viewing = "";
+    clearGameUI();
+    setCenter("Picking identities", "Everyone is picking identities…", "");
   },
 
   game_started(d) {
@@ -101,7 +114,9 @@ const handlers = {
     for (const o of d.others) identities[o.player_id] = o.identity;
     state.history = {};
     state.openQuestions = {};
-    $("history").hidden = true;
+    state.picking = false;
+    state.lastGame = null;
+    state.viewing = state.playerID;
     state.game = {
       players: d.players,
       identities,
@@ -111,10 +126,12 @@ const handlers = {
     };
     $("pick-panel").hidden = true;
     $("game-over").hidden = true;
-    $("table-center").textContent = "The game is on. " + nameOf(d.turn) + " goes first.";
+    setCenter("Around the table", "The game is on",
+      d.turn === state.playerID ? "You ask first" : nameOf(d.turn) + " asks first");
     show("game");
     renderCards();
     renderTurn();
+    renderHistory();
   },
 
   turn(d) {
@@ -125,34 +142,45 @@ const handlers = {
   },
 
   question_asked(d) {
-    $("table-center").textContent = nameOf(d.asker) + " asks: “" + d.text + "”";
+    setCenter(d.asker === state.playerID ? "You ask" : nameOf(d.asker) + " asks",
+      "“" + d.text + "”", "Waiting for everyone to vote");
     $("turn-controls").hidden = true;
     const entry = { kind: "question", text: d.text, tally: null };
     state.openQuestions[d.question_id] = entry;
     historyOf(d.asker).push(entry);
     if (d.asker !== state.playerID) {
-      renderVoteButtons({ question_id: d.question_id }, ["yes", "no", "not_sure"]);
+      const identity = state.game ? state.game.identities[d.asker] : "";
+      renderVoteButtons({ question_id: d.question_id }, ["yes", "no", "not_sure"],
+        nameOf(d.asker) + " asks: “" + d.text + "”",
+        identity ? "You can see " + nameOf(d.asker) + "'s card: " + identity + ". Answer for them." : "");
     }
+    renderHistory();
   },
 
   votes(d) {
     $("vote-controls").hidden = true;
-    $("table-center").textContent = nameOf(d.asker) + "’s question: " +
-      d.tally.yes + " yes · " + d.tally.no + " no · " + d.tally.not_sure + " not sure";
     const entry = state.openQuestions[d.question_id];
+    setCenter(nameOf(d.asker) + " asked", entry ? "“" + entry.text + "”" : "",
+      d.tally.yes + " yes · " + d.tally.no + " no · " + d.tally.not_sure + " not sure");
     if (entry) {
       entry.tally = d.tally;
       delete state.openQuestions[d.question_id];
     }
+    renderHistory();
   },
 
   guess_made(d) {
-    $("table-center").textContent = nameOf(d.player_id) + " guesses they are “" + d.guess + "”";
+    setCenter(d.player_id === state.playerID ? "You guess" : nameOf(d.player_id) + " guesses",
+      "“" + d.guess + "”", "Waiting for everyone to vote");
     $("turn-controls").hidden = true;
     historyOf(d.player_id).push({ kind: "guess", guess: d.guess, correct: null });
     if (d.player_id !== state.playerID) {
-      renderVoteButtons({ guess_id: d.guess_id }, ["yes", "no"]);
+      const identity = state.game ? state.game.identities[d.player_id] : "";
+      renderVoteButtons({ guess_id: d.guess_id }, ["yes", "no"],
+        nameOf(d.player_id) + " guesses: “" + d.guess + "”",
+        identity ? "You can see " + nameOf(d.player_id) + "'s card: " + identity + ". Is the guess right?" : "");
     }
+    renderHistory();
   },
 
   guess_result(d) {
@@ -162,10 +190,8 @@ const handlers = {
       open.correct = d.correct;
       open.tally = d.tally;
     }
-    const who = nameOf(d.player_id);
-    const verdict = d.correct ? "right" : "wrong";
-    $("table-center").textContent = who + "’s guess “" + d.guess + "” was " + verdict +
-      " (" + d.tally.yes + " yes · " + d.tally.no + " no)";
+    setCenter(nameOf(d.player_id) + " guessed", "“" + d.guess + "”",
+      (d.correct ? "Right!" : "Wrong") + " (" + d.tally.yes + " yes · " + d.tally.no + " no)");
     if (state.game && d.correct) {
       state.game.done[d.player_id] = true;
       if (d.player_id === state.playerID && d.identity) {
@@ -173,16 +199,17 @@ const handlers = {
       }
       renderCards();
     }
+    renderHistory();
   },
 
   game_ended(d) {
     const over = $("game-over");
     over.hidden = false;
-    if (d.reason === "player_left") {
-      over.textContent = "The game ended because " + nameOf(d.player_id) + " left.";
-    } else {
-      over.textContent = "The game is over — everyone has guessed who they are!";
-    }
+    const sentence = d.reason === "player_left"
+      ? "The game ended because " + nameOf(d.player_id) + " left."
+      : "The game is over — everyone has guessed who they are!";
+    over.textContent = sentence;
+    setCenter("Game over", sentence, "");
     const back = document.createElement("button");
     back.type = "button";
     back.textContent = "Back to the room";
@@ -194,6 +221,9 @@ const handlers = {
     $("turn-controls").hidden = true;
     $("vote-controls").hidden = true;
     $("pick-panel").hidden = true;
+    $("turn-pill").hidden = true;
+    state.picking = false;
+    state.lastGame = state.game;
     state.game = null;
   },
 };
@@ -295,6 +325,7 @@ function renderRoomList(rooms) {
         $("join-password").focus();
         fieldError("join-error", "This room asks for a password.");
       } else {
+        $("join-password").value = "";
         $("join-form").requestSubmit();
       }
     });
@@ -353,7 +384,12 @@ function renderWaitingRoom() {
   ul.textContent = "";
   for (const p of room.players) {
     const li = document.createElement("li");
-    li.textContent = p.name + (p.player_id === state.playerID ? " (you)" : "");
+    const name = document.createElement("span");
+    name.textContent = p.name + (p.player_id === state.playerID ? " (you)" : "");
+    const role = document.createElement("span");
+    role.className = "role";
+    role.textContent = !p.connected ? "disconnected" : p.player_id === room.host ? "host" : "joined";
+    li.append(name, role);
     if (p.player_id === room.host) li.classList.add("host");
     if (!p.connected) li.classList.add("disconnected");
     ul.appendChild(li);
@@ -368,96 +404,231 @@ $("start-button").addEventListener("click", () => {
 
 // --- Game table ---------------------------------------------------------
 
-// renderCards draws one card per player in seat order: everyone else's
-// identity as the server sent it, the own card as "?" — the server never
-// sent our identity, so there is nothing to leak.
-function renderCards() {
-  const g = state.game;
-  if (!g) return;
-  const ul = $("cards");
-  ul.textContent = "";
-  for (const p of g.players) {
-    const li = document.createElement("li");
-    const identity = document.createElement("span");
-    identity.className = "identity";
-    if (p.player_id === state.playerID) {
-      identity.textContent = g.ownIdentity || "?";
-    } else {
-      identity.textContent = g.identities[p.player_id] || "?";
-    }
-    const who = document.createElement("span");
-    who.className = "who";
-    who.textContent = p.name + (p.player_id === state.playerID ? " (you)" : "");
-    li.append(identity, who);
-    if (p.player_id === g.turn) li.classList.add("turn");
-    if (g.done[p.player_id]) li.classList.add("done");
-    li.addEventListener("click", () => showHistory(p.player_id));
-    ul.appendChild(li);
+// Avatar colors by seat index, the same for every player. The first
+// four are the mockup's; the rest cover tables of 5 to 8.
+const AVATAR_COLORS = [
+  ["#4F46E5", "#FFFFFF"],
+  ["#F2B8A2", "#1B1E2B"],
+  ["#9ED9C3", "#1B1E2B"],
+  ["#F7D07A", "#1B1E2B"],
+  ["#C4B5FD", "#1B1E2B"],
+  ["#93C5FD", "#1B1E2B"],
+  ["#FDA4AF", "#1B1E2B"],
+  ["#BEF264", "#1B1E2B"],
+];
+
+// seatPosition places seat j of n on the table's ellipse, in percent.
+// j is the seat's offset from the own seat (0 = own); angle π/2 is the
+// bottom of the screen, so the own seat sits at the bottom and the next
+// players go clockwise.
+function seatPosition(j, n) {
+  const a = Math.PI / 2 + (j * 2 * Math.PI) / n;
+  return { left: 50 + 38 * Math.cos(a), top: 50 + 34 * Math.sin(a) };
+}
+
+// tableHeight grows the table with the player count, so seats never meet.
+function tableHeight(n) {
+  if (n <= 4) return 440;
+  if (n <= 6) return 520;
+  if (n <= 8) return 640;
+  return 640 + 60 * (n - 8);
+}
+
+function initialOf(name) {
+  const first = Array.from(name || "?")[0] || "?";
+  return first.toUpperCase();
+}
+
+function avatarColor(index) {
+  return AVATAR_COLORS[index % AVATAR_COLORS.length];
+}
+
+// setCenter writes the three lines in the middle of the table; an empty
+// string hides that line.
+function setCenter(title, main, answer) {
+  const parts = { "table-title": title, "table-question": main, "table-answer": answer };
+  for (const id of Object.keys(parts)) {
+    const el = $(id);
+    el.textContent = parts[id];
+    el.hidden = !parts[id];
   }
 }
 
-// renderTurn shows the ask-and-guess controls only on the own turn.
+// renderCards seats one player per <li> around the table in seat order,
+// the own seat at the bottom: everyone else's identity as the server
+// sent it, the own card as "?" — the server never sent our identity, so
+// there is nothing to leak.
+function renderCards() {
+  const g = state.game || state.lastGame;
+  if (!g) return;
+  const n = g.players.length;
+  $("table").style.height = tableHeight(n) + "px";
+  $("table").classList.toggle("crowded", n > 8);
+  const ul = $("seats");
+  ul.textContent = "";
+  const ownIndex = Math.max(0, g.players.findIndex((p) => p.player_id === state.playerID));
+  g.players.forEach((p, i) => {
+    const j = (i - ownIndex + n) % n;
+    const li = document.createElement("li");
+    li.className = "seat";
+    const pos = seatPosition(j, n);
+    li.style.left = pos.left + "%";
+    li.style.top = pos.top + "%";
+    li.style.setProperty("--tilt", [-2, 3, -3, 2][j % 4] + "deg");
+
+    const card = document.createElement("span");
+    card.className = "seat-card";
+    if (p.player_id === state.playerID) {
+      li.classList.add("own");
+      card.textContent = g.ownIdentity || "?";
+    } else {
+      card.textContent = g.identities[p.player_id] || "?";
+    }
+
+    const avatar = document.createElement("span");
+    avatar.className = "avatar";
+    avatar.textContent = initialOf(p.name);
+    const colors = avatarColor(i);
+    avatar.style.background = colors[0];
+    avatar.style.color = colors[1];
+
+    const seat = state.room && state.room.players.find((r) => r.player_id === p.player_id);
+    const away = !!seat && seat.connected === false;
+    const pill = document.createElement("button");
+    pill.type = "button";
+    pill.className = "name-pill";
+    pill.textContent = away ? p.name + " (left)" : p.name + (p.player_id === state.playerID ? " (you)" : "");
+    pill.setAttribute("aria-label", "Show " + p.name + "'s question history");
+    if (p.player_id === state.viewing) pill.classList.add("selected");
+    pill.addEventListener("click", () => selectHistory(p.player_id, true));
+
+    if (p.player_id === g.turn) li.classList.add("turn");
+    if (g.done[p.player_id]) li.classList.add("done");
+    if (away) li.classList.add("away");
+    li.append(card, avatar, pill);
+    ul.appendChild(li);
+  });
+}
+
+// renderTurn sets the turn pill and shows the ask-and-guess controls
+// only on the own turn. It leaves the middle of the table alone, so the
+// last result stays readable.
 function renderTurn() {
   const g = state.game;
   if (!g) return;
+  const pill = $("turn-pill");
+  pill.textContent = g.turn === state.playerID ? "Your turn" : nameOf(g.turn) + " is asking";
+  pill.hidden = false;
   $("turn-controls").hidden = g.turn !== state.playerID;
-  if (g.turn === state.playerID) {
-    $("table-center").textContent = "Your turn: ask a yes/no question, or guess who you are.";
-  }
 }
 
-// renderVoteButtons offers one button per allowed vote on the open
-// question or guess; the chosen vote is sent once and the buttons close.
-function renderVoteButtons(target, votes) {
+// renderVoteButtons fills the "Your vote" panel — the question or guess,
+// the asker's-card hint, and one button per allowed vote on the open
+// question or guess; the chosen vote is sent once and the panel closes.
+function renderVoteButtons(target, votes, question, hint) {
   const box = $("vote-controls");
-  box.textContent = "";
+  $("vote-question").textContent = question || "";
+  const hintLine = $("vote-hint");
+  hintLine.textContent = hint || "";
+  hintLine.hidden = !hint;
+  const buttons = $("vote-buttons");
+  buttons.textContent = "";
   const labels = { yes: "Yes", no: "No", not_sure: "Not sure" };
+  const classes = { yes: "vote-yes", no: "vote-no", not_sure: "vote-not-sure" };
   for (const v of votes) {
     const btn = document.createElement("button");
     btn.type = "button";
+    btn.className = classes[v];
     btn.textContent = labels[v];
     btn.addEventListener("click", () => {
       sendMsg("vote", { ...target, vote: v });
       box.hidden = true;
     });
-    box.appendChild(btn);
+    buttons.appendChild(btn);
   }
   box.hidden = false;
 }
 
-// showHistory opens one player's history: their questions with the vote
+// selectHistory switches the history to one player's tab; a click from
+// a name pill at the table also brings the section into view.
+function selectHistory(playerID, fromTable) {
+  state.viewing = playerID;
+  renderHistory();
+  renderCards();
+  if (fromTable) $("history").scrollIntoView({ block: "nearest" });
+}
+
+// renderHistory rebuilds the tabs — one per player, in seat order — and
+// the selected player's detail box: their questions with the vote
 // tallies and their guesses with the results, rebuilt entirely from the
 // question_asked, votes, guess_made and guess_result messages seen in
 // this game.
-function showHistory(playerID) {
-  $("history-title").textContent = nameOf(playerID) + "’s questions and guesses";
+function renderHistory() {
+  const g = state.game || state.lastGame;
+  if (!g) return;
+  const tabs = $("history-tabs");
+  tabs.textContent = "";
+  g.players.forEach((p, i) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "history-tab";
+    tab.setAttribute("role", "tab");
+    const selected = p.player_id === state.viewing;
+    if (selected) tab.classList.add("selected");
+    tab.setAttribute("aria-selected", selected ? "true" : "false");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.textContent = initialOf(p.name);
+    const colors = avatarColor(i);
+    dot.style.background = colors[0];
+    dot.style.color = colors[1];
+    tab.append(dot, document.createTextNode(p.player_id === state.playerID ? "You" : p.name));
+    tab.addEventListener("click", () => selectHistory(p.player_id, false));
+    tabs.appendChild(tab);
+  });
+
+  const viewed = g.players.find((p) => p.player_id === state.viewing) || g.players[0];
+  if (!viewed) return;
+  const own = viewed.player_id === state.playerID;
+  const identity = own ? g.ownIdentity : g.identities[viewed.player_id];
+  $("history-title").textContent = own
+    ? viewed.name + " (you)"
+    : viewed.name + (identity ? " · " + identity : "");
+  const entries = state.history[viewed.player_id] || [];
+  const questions = entries.filter((e) => e.kind === "question").length;
+  const guesses = entries.length - questions;
+  $("history-count").textContent =
+    questions + (questions === 1 ? " question" : " questions") +
+    " · " + guesses + (guesses === 1 ? " guess" : " guesses");
+
   const ul = $("history-list");
   ul.textContent = "";
-  const entries = state.history[playerID] || [];
-  if (!entries.length) {
+  const addEntry = (head, sub) => {
     const li = document.createElement("li");
-    li.textContent = "Nothing yet.";
+    const headLine = document.createElement("span");
+    headLine.className = "entry-head";
+    headLine.textContent = head;
+    const subLine = document.createElement("span");
+    subLine.className = "entry-sub";
+    subLine.textContent = sub;
+    li.append(headLine, subLine);
     ul.appendChild(li);
+  };
+  if (!entries.length) {
+    addEntry("No questions yet", own ? "Ask one on your turn." : "Waiting for their turn.");
   }
   for (const e of entries) {
-    const li = document.createElement("li");
     if (e.kind === "question") {
-      li.textContent = "“" + e.text + "” — " + (e.tally
+      addEntry("“" + e.text + "”", e.tally
         ? e.tally.yes + " yes · " + e.tally.no + " no · " + e.tally.not_sure + " not sure"
-        : "votes still open");
+        : "Votes still open");
     } else {
-      li.textContent = "Guessed “" + e.guess + "” — " + (e.correct === null
-        ? "votes still open"
-        : e.correct ? "right" : "wrong");
+      addEntry("Guess: “" + e.guess + "”", e.correct === null
+        ? "Votes still open"
+        : e.correct ? "Right" : "Wrong");
     }
-    ul.appendChild(li);
   }
-  $("history").hidden = false;
 }
-
-$("history-close").addEventListener("click", () => {
-  $("history").hidden = true;
-});
 
 $("pick-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
@@ -469,7 +640,7 @@ $("pick-form").addEventListener("submit", (ev) => {
   }
   sendMsg("pick_identity", { identity });
   $("pick-text").value = "";
-  $("table-center").textContent = "Waiting for the others to pick…";
+  setCenter("Picking identities", "Waiting for the others to pick…", "");
 });
 
 $("ask-form").addEventListener("submit", (ev) => {
@@ -498,13 +669,17 @@ $("guess-form").addEventListener("submit", (ev) => {
 // A connection that never got that far falls back to asking for a server
 // address — that is the Pages copy's normal path.
 function connect(url) {
-  setChip("connecting", "connecting…");
+  setChip("connecting", "Connecting…");
   state.everConnected = false;
+  state.url = url;
   const ws = new WebSocket(url);
   state.ws = ws;
-  ws.addEventListener("message", handleMessage);
+  ws.addEventListener("message", (ev) => {
+    if (ws === state.ws) handleMessage(ev);
+  });
   ws.addEventListener("close", () => {
-    setChip("disconnected", "disconnected");
+    if (ws !== state.ws) return;
+    setChip("disconnected", "Disconnected");
     if (state.everConnected) {
       show("disconnected");
     } else {
@@ -512,6 +687,61 @@ function connect(url) {
     }
   });
 }
+
+// clearGameUI empties everything the last game rendered — the seats,
+// the history and the middle of the table — so the previous room's
+// identities and questions cannot show in the next one.
+function clearGameUI() {
+  $("seats").textContent = "";
+  $("history-tabs").textContent = "";
+  $("history-list").textContent = "";
+  $("history-title").textContent = "";
+  $("history-count").textContent = "";
+  setCenter("", "", "");
+}
+
+// resetSession clears everything a room or game left behind, so the
+// next connection starts from a clean lobby.
+function resetSession() {
+  state.playerID = "";
+  state.room = null;
+  state.pending = "";
+  state.game = null;
+  state.picking = false;
+  state.lastGame = null;
+  state.viewing = "";
+  state.history = {};
+  state.openQuestions = {};
+  for (const id of ["vote-controls", "turn-controls", "pick-panel", "game-over", "turn-pill"]) {
+    $(id).hidden = true;
+  }
+  // A password typed for one room must never travel to another room or,
+  // after a server switch, to another server.
+  $("join-password").value = "";
+  $("create-password").value = "";
+  clearGameUI();
+  clearErrors();
+}
+
+// leaveRoom leaves by closing the connection — the server treats a
+// closed socket as the player leaving — and reconnects to the same
+// server for a fresh lobby. No protocol message is sent.
+function leaveRoom() {
+  // The picking phase counts as a running game: the server already
+  // treats it as one, and leaving can end it for everyone else.
+  if ((state.game || state.picking) && !confirm("Leave the game? Your seat stays empty until the game ends.")) {
+    return;
+  }
+  const old = state.ws;
+  state.ws = null;
+  if (old) old.close(1000);
+  resetSession();
+  show("lobby");
+  connect(state.url);
+}
+
+$("leave-room-button").addEventListener("click", leaveRoom);
+$("leave-game-button").addEventListener("click", leaveRoom);
 
 // wsURL turns what the player typed into the address to dial: a ws:// or
 // wss:// URL is used as given, http(s):// swaps the scheme, and a bare
